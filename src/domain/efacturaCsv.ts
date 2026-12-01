@@ -36,7 +36,10 @@ export function efacturaAmounts(invoice: AccountingInvoice) {
 }
 
 export function isEfacturaExportable(invoice: AccountingInvoice) {
-  return Math.abs(efacturaAmounts(invoice).total) > 0.001
+  return (
+    !invoice.unregisteredPurchase &&
+    Math.abs(efacturaAmounts(invoice).total) > 0.001
+  )
 }
 
 export function efacturaSupplierKey(invoice: AccountingInvoice) {
