@@ -28,11 +28,15 @@ export interface EfacturaSupplierGroup {
   total: number
 }
 
+export function efacturaAmounts(invoice: AccountingInvoice) {
+  const vat = invoice.vat ?? 0
+  const fiscalTotal = (invoice.taxableAmount ?? 0) + vat
+  if (Math.abs(fiscalTotal) > 0.001) return { vat, total: fiscalTotal }
+  return { vat: 0, total: invoice.total ?? 0 }
+}
+
 export function isEfacturaExportable(invoice: AccountingInvoice) {
-  return (
-    !invoice.unregisteredPurchase &&
-    Math.abs(invoice.taxableAmount + invoice.vat) > 0.001
-  )
+  return Math.abs(efacturaAmounts(invoice).total) > 0.001
 }
 
 export function efacturaSupplierKey(invoice: AccountingInvoice) {
@@ -78,7 +82,7 @@ export function efacturaSupplierGroups(
       total: 0,
     }
     group.invoiceCount += 1
-    group.total += invoice.taxableAmount + invoice.vat
+    group.total += efacturaAmounts(invoice).total
     groups.set(key, group)
   }
   return [...groups.values()].sort((left, right) =>
@@ -126,14 +130,15 @@ export function buildEfacturaCsv(
       const name = (supplier?.name ?? invoice.supplierName).trim()
       const { series, number } = splitInvoiceNumber(invoice.number)
       const date = efacturaDate(invoice.date)
+      const amounts = efacturaAmounts(invoice)
       return [
         `${supplierIdno(supplier)} - ${name}`,
         '',
         series,
         number,
         date,
-        efacturaAmount(invoice.vat),
-        efacturaAmount(invoice.taxableAmount + invoice.vat),
+        efacturaAmount(amounts.vat),
+        efacturaAmount(amounts.total),
         date,
         '',
         '',

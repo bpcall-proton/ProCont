@@ -3453,6 +3453,14 @@ select {
   cursor: pointer;
 }
 
+.efactura-export-list label input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  min-height: 18px;
+  padding: 0;
+}
+
 .efactura-export-list label span {
   display: grid;
   gap: 2px;

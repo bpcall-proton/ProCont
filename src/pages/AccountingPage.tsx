@@ -1137,13 +1137,22 @@ export function InvoicesPanel({
     setAdvanceAmount('')
   }
 
+  const efacturaInvoices = useMemo(
+    () =>
+      [...data.invoices]
+        .filter(
+          (invoice) => !monthFilter || invoice.date.slice(0, 7) === monthFilter,
+        )
+        .sort((left, right) => right.date.localeCompare(left.date)),
+    [data.invoices, monthFilter],
+  )
   const efacturaGroups = efacturaSupplierKeys
-    ? efacturaSupplierGroups(invoices, data.suppliers)
+    ? efacturaSupplierGroups(efacturaInvoices, data.suppliers)
     : []
 
   function openEfacturaExport() {
     setEfacturaSupplierKeys(
-      efacturaSupplierGroups(invoices, data.suppliers).map(
+      efacturaSupplierGroups(efacturaInvoices, data.suppliers).map(
         (group) => group.key,
       ),
     )
@@ -1160,7 +1169,7 @@ export function InvoicesPanel({
   async function downloadEfacturaCsv() {
     if (!efacturaSupplierKeys?.length) return
     const content = buildEfacturaCsv(
-      invoices,
+      efacturaInvoices,
       data.suppliers,
       new Set(efacturaSupplierKeys),
     )
@@ -1629,7 +1638,7 @@ export function InvoicesPanel({
               Azzera filtri
             </button>
             <button className="button button-secondary" disabled={invoices.length === 0} onClick={() => void exportInvoicesExcel()} type="button">Esporta Excel</button>
-            <button className="button button-secondary" disabled={invoices.length === 0} onClick={openEfacturaExport} title="Esporta per il commercialista nel formato eFactura" type="button">Scarica CSV</button>
+            <button className="button button-secondary" disabled={efacturaInvoices.length === 0} onClick={openEfacturaExport} title="Esporta per il commercialista nel formato eFactura" type="button">Scarica CSV</button>
           </div>
         </div>
         <div className={`data-table-wrap${archiveOnly ? ' invoice-archive-table-wrap' : ' accounting-records-table-wrap'}`}>
