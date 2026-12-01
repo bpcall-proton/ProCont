@@ -2,22 +2,13 @@ import { useState } from 'react'
 import {
   attachmentFilename,
   attachmentTypeLabel,
+  downloadDataUrl,
   isImageAttachment,
   isPdfAttachment,
 } from '../domain/attachments'
 
-async function downloadAttachment(attachment: string, index: number) {
-  const filename = attachmentFilename(attachment, index)
-  if (window.desktopApp?.saveAttachment) {
-    await window.desktopApp.saveAttachment(attachment, filename)
-    return
-  }
-  const anchor = document.createElement('a')
-  anchor.href = attachment
-  anchor.download = filename
-  document.body.append(anchor)
-  anchor.click()
-  anchor.remove()
+function downloadAttachment(attachment: string, index: number) {
+  return downloadDataUrl(attachment, attachmentFilename(attachment, index))
 }
 
 export function AttachmentItem({

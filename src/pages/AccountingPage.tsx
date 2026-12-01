@@ -29,10 +29,17 @@ import {
 } from '../domain/accounting'
 import {
   attachmentAccept,
+  downloadDataUrl,
   fileAttachmentDataUrl,
   isImageAttachment,
 } from '../domain/attachments'
 import { createId } from '../domain/defaults'
+import {
+  buildEfacturaCsv,
+  csvDataUrl,
+  efacturaSupplierGroups,
+  missingIdno,
+} from '../domain/efacturaCsv'
 import { analyzeInvoiceImages } from '../domain/invoiceOcr'
 import type {
   AccountantInvoice,
@@ -474,6 +481,9 @@ export function InvoicesPanel({
   const attachmentInvoice = data.invoices.find(
     (invoice) => invoice.id === attachmentInvoiceId,
   )
+  const [efacturaSupplierKeys, setEfacturaSupplierKeys] = useState<
+    string[] | null
+  >(null)
   const [advanceSupplier, setAdvanceSupplier] = useState('')
   const [advanceAmount, setAdvanceAmount] = useState('')
   const currentPaymentTarget = paymentTarget
@@ -1127,6 +1137,38 @@ export function InvoicesPanel({
     setAdvanceAmount('')
   }
 
+  const efacturaGroups = efacturaSupplierKeys
+    ? efacturaSupplierGroups(invoices, data.suppliers)
+    : []
+
+  function openEfacturaExport() {
+    setEfacturaSupplierKeys(
+      efacturaSupplierGroups(invoices, data.suppliers).map(
+        (group) => group.key,
+      ),
+    )
+  }
+
+  function toggleEfacturaSupplier(key: string) {
+    setEfacturaSupplierKeys((current) =>
+      current?.includes(key)
+        ? current.filter((item) => item !== key)
+        : [...(current ?? []), key],
+    )
+  }
+
+  async function downloadEfacturaCsv() {
+    if (!efacturaSupplierKeys?.length) return
+    const content = buildEfacturaCsv(
+      invoices,
+      data.suppliers,
+      new Set(efacturaSupplierKeys),
+    )
+    const filename = `efactura-${filenamePart(data.company?.name ?? '')}-${monthFilter || 'tutti-i-mesi'}.csv`
+    await downloadDataUrl(csvDataUrl(content, filename), filename)
+    setEfacturaSupplierKeys(null)
+  }
+
   async function exportInvoicesExcel() {
     const XLSX = await import('xlsx')
     const workbook = XLSX.utils.book_new()
@@ -1587,6 +1629,7 @@ export function InvoicesPanel({
               Azzera filtri
             </button>
             <button className="button button-secondary" disabled={invoices.length === 0} onClick={() => void exportInvoicesExcel()} type="button">Esporta Excel</button>
+            <button className="button button-secondary" disabled={invoices.length === 0} onClick={openEfacturaExport} title="Esporta per il commercialista nel formato eFactura" type="button">Scarica CSV</button>
           </div>
         </div>
         <div className={`data-table-wrap${archiveOnly ? ' invoice-archive-table-wrap' : ' accounting-records-table-wrap'}`}>
@@ -1717,6 +1760,92 @@ export function InvoicesPanel({
             >
               Chiudi
             </button>
+          </div>
+        </div>
+      )}
+
+      {efacturaSupplierKeys && (
+        <div
+          className="attachment-preview-overlay"
+          onClick={() => setEfacturaSupplierKeys(null)}
+          role="presentation"
+        >
+          <div
+            aria-label="Scarica CSV per il commercialista"
+            aria-modal="true"
+            className="attachment-preview efactura-export"
+            onClick={(event) => event.stopPropagation()}
+            role="dialog"
+          >
+            <div>
+              <strong>Scarica CSV per il commercialista</strong>
+              <small>
+                {monthFilter ? `Mese ${monthFilter}` : 'Tutti i mesi'} ·
+                formato eFactura · seleziona i fornitori da inserire
+              </small>
+            </div>
+            {efacturaGroups.length === 0 ? (
+              <p>Nessuna fattura con imponibile o IVA da esportare.</p>
+            ) : (
+              <>
+                <div className="efactura-export-actions">
+                  <button
+                    className="button button-secondary"
+                    onClick={() =>
+                      setEfacturaSupplierKeys(
+                        efacturaGroups.map((group) => group.key),
+                      )
+                    }
+                    type="button"
+                  >
+                    Seleziona tutti
+                  </button>
+                  <button
+                    className="button button-secondary"
+                    onClick={() => setEfacturaSupplierKeys([])}
+                    type="button"
+                  >
+                    Deseleziona tutti
+                  </button>
+                </div>
+                <div className="efactura-export-list">
+                  {efacturaGroups.map((group) => (
+                    <label key={group.key}>
+                      <input
+                        checked={efacturaSupplierKeys.includes(group.key)}
+                        onChange={() => toggleEfacturaSupplier(group.key)}
+                        type="checkbox"
+                      />
+                      <span>
+                        <strong>{group.name || 'Fornitore non indicato'}</strong>
+                        <small>
+                          IDNO {group.idno}
+                          {group.idno === missingIdno ? ' (mancante)' : ''} ·{' '}
+                          {group.invoiceCount} fatture · {money(group.total)}
+                        </small>
+                      </span>
+                    </label>
+                  ))}
+                </div>
+              </>
+            )}
+            <div className="efactura-export-actions">
+              <button
+                className="button button-primary"
+                disabled={efacturaSupplierKeys.length === 0}
+                onClick={() => void downloadEfacturaCsv()}
+                type="button"
+              >
+                Scarica
+              </button>
+              <button
+                className="button button-secondary"
+                onClick={() => setEfacturaSupplierKeys(null)}
+                type="button"
+              >
+                Annulla
+              </button>
+            </div>
           </div>
         </div>
       )}

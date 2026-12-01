@@ -115,3 +115,16 @@ export function attachmentTypeLabel(attachment: string) {
   const extension = attachmentExtension(attachment)
   return extension === 'bin' ? 'FILE' : extension.toLocaleUpperCase()
 }
+
+export async function downloadDataUrl(dataUrl: string, filename: string) {
+  if (window.desktopApp?.saveAttachment) {
+    await window.desktopApp.saveAttachment(dataUrl, filename)
+    return
+  }
+  const anchor = document.createElement('a')
+  anchor.href = dataUrl
+  anchor.download = filename
+  document.body.append(anchor)
+  anchor.click()
+  anchor.remove()
+}
