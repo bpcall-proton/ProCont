@@ -103,7 +103,7 @@ function efacturaDate(value: string) {
 }
 
 function efacturaAmount(value: number) {
-  return (Math.round(value * 100) / 100).toFixed(4)
+  return value.toFixed(4)
 }
 
 function csvCell(value: string) {
