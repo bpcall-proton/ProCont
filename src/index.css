@@ -3419,6 +3419,45 @@ select {
   background: var(--panel);
 }
 
+.efactura-export {
+  width: min(620px, 100%);
+  justify-items: stretch;
+  overflow: auto;
+}
+
+.efactura-export > div:first-child {
+  display: grid;
+  gap: 4px;
+}
+
+.efactura-export-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.efactura-export-list {
+  display: grid;
+  gap: 6px;
+  max-height: 50vh;
+  overflow: auto;
+}
+
+.efactura-export-list label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.efactura-export-list label span {
+  display: grid;
+  gap: 2px;
+}
+
 .review-photo-strip .attachment-preview img {
   width: auto;
   max-width: 100%;
