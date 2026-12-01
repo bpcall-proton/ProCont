@@ -31,7 +31,7 @@ export interface EfacturaSupplierGroup {
 export function isEfacturaExportable(invoice: AccountingInvoice) {
   return (
     !invoice.unregisteredPurchase &&
-    invoice.taxableAmount + invoice.vat > 0.001
+    Math.abs(invoice.taxableAmount + invoice.vat) > 0.001
   )
 }
 
