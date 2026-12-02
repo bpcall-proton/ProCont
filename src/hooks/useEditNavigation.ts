@@ -28,18 +28,19 @@ function formSnapshot(form: HTMLFormElement) {
     .join('\u0000')
 }
 
-function visibleForms(root: ParentNode, exclude: Element) {
+function visibleForms(root: ParentNode) {
   return Array.from(root.querySelectorAll<HTMLFormElement>('form')).filter(
-    (form) => !form.contains(exclude) && form.getClientRects().length > 0,
+    (form) => form.getClientRects().length > 0,
   )
 }
 
 function nearestPrecedingForm(forms: HTMLFormElement[], target: Element) {
-  const preceding = forms.filter(
+  const outside = forms.filter((form) => !form.contains(target))
+  const preceding = outside.filter(
     (form) =>
       form.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING,
   )
-  return preceding.at(-1) ?? forms[0] ?? null
+  return preceding.at(-1) ?? outside[0] ?? null
 }
 
 function afterRender(callback: () => void) {
@@ -84,10 +85,10 @@ export function useEditNavigation() {
       if (editLabel.test(label)) {
         const root = button.closest('main') ?? document
         const row = button.closest(rowSelector) ?? button
-        const forms = visibleForms(root, button)
+        const forms = visibleForms(root)
         const before = new Map(forms.map((form) => [form, formSnapshot(form)]))
         afterRender(() => {
-          const current = visibleForms(root, button)
+          const current = visibleForms(root)
           const changed = current.find(
             (form) => before.get(form) !== formSnapshot(form),
           )
