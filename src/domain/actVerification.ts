@@ -129,10 +129,14 @@ interface ColumnMap {
   vat: number
 }
 
-function detectColumns(rows: ActCell[][]) {
-  let fallback: { headerIndex: number; columns: ColumnMap } | null = null
+interface DetectedColumns {
+  headerIndex: number
+  columns: ColumnMap
+}
+
+function detectColumnCandidates(rows: ActCell[][]) {
+  const candidates: DetectedColumns[] = []
   for (let index = 0; index < Math.min(rows.length, 60); index += 1) {
-    if (fallback && index > fallback.headerIndex + 2) break
     const next = rows[index + 1] ?? []
     const width = Math.max(rows[index].length, next.length)
     const cells = Array.from({ length: width }, (_, cellIndex) =>
@@ -169,12 +173,13 @@ function detectColumns(rows: ActCell[][]) {
     const number =
       document >= 0 ? document : find(headerPatterns.number, [date, total, vat])
     if ((total >= 0 && (date >= 0 || number >= 0)) || (total < 0 && number >= 0)) {
-      const detected = { headerIndex: index, columns: { date, number, total, vat } }
-      if (date >= 0) return detected
-      fallback ??= detected
+      candidates.push({
+        headerIndex: index,
+        columns: { date, number, total, vat },
+      })
     }
   }
-  return fallback
+  return candidates
 }
 
 function rowFromCells(
@@ -229,15 +234,22 @@ export function parseActTable(
   fileName: string,
   sheetName = '',
 ): ActRow[] {
-  const detected = detectColumns(rows)
-  const start = detected ? detected.headerIndex + 1 : 0
-  const result: ActRow[] = []
-  for (let index = start; index < rows.length; index += 1) {
-    const location = `${fileName}${sheetName ? ` · ${sheetName}` : ''} · riga ${index + 1}`
-    const row = rowFromCells(rows[index], detected?.columns ?? null, location)
-    if (row) result.push(row)
+  const parseFrom = (detected: DetectedColumns | null) => {
+    const result: ActRow[] = []
+    const start = detected ? detected.headerIndex + 1 : 0
+    for (let index = start; index < rows.length; index += 1) {
+      const location = `${fileName}${sheetName ? ` · ${sheetName}` : ''} · riga ${index + 1}`
+      const row = rowFromCells(rows[index], detected?.columns ?? null, location)
+      if (row) result.push(row)
+    }
+    return result
   }
-  return result
+  let best: ActRow[] = []
+  for (const candidate of detectColumnCandidates(rows)) {
+    const parsed = parseFrom(candidate)
+    if (parsed.length > best.length) best = parsed
+  }
+  return best.length > 0 ? best : parseFrom(null)
 }
 
 export async function readActFile(file: File): Promise<ActFile> {
