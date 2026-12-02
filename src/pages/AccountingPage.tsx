@@ -3380,8 +3380,18 @@ function ExpensesPanel({
     `accounting-expense-allocation:${data.company?.id ?? 'none'}`,
     { sellerIds: [] as string[] },
   )
-  const [expenseAllocationSellerIds, setExpenseAllocationSellerIds] =
-    useState<string[]>(() => lastExpenseAllocation.sellerIds)
+  const expenseCompanyId = data.company?.id ?? 'none'
+  const [expenseAllocation, setExpenseAllocation] = useState(() => ({
+    companyId: expenseCompanyId,
+    sellerIds: lastExpenseAllocation.sellerIds,
+  }))
+  const expenseAllocationSellerIds = (
+    expenseAllocation.companyId === expenseCompanyId
+      ? expenseAllocation.sellerIds
+      : lastExpenseAllocation.sellerIds
+  ).filter((sellerId) => data.sellers.some((seller) => seller.id === sellerId))
+  const setExpenseAllocationSellerIds = (sellerIds: string[]) =>
+    setExpenseAllocation({ companyId: expenseCompanyId, sellerIds })
   const [expenseAttachmentImages, setExpenseAttachmentImages] = useState<
     string[]
   >([])
