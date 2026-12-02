@@ -51,8 +51,8 @@ const headerPatterns = {
   vat: /(tva|iva|vat|ндс|nds)/i,
 }
 
-const explicitNumberPattern = /\b(?:nr|no|n)\.?\s*([A-Za-z]{1,4})[\s\-/]*(\d{3,12})\b/i
-const numberPattern = /\b([A-Za-z]{2,4})[\s\-/№#.]*(\d{3,12})\b/g
+const explicitNumberPattern = /\b(?:nr|no|n)\.?\s*([A-Za-z]{3})[\s\-/]*(\d{3,12})\b/i
+const numberPattern = /\b([A-Za-z]{3})[\s\-/№#.]*(\d{3,12})\b/g
 const notSeries = new Set(['NR', 'NO', 'NUM', 'DIN', 'DE', 'DEL'])
 
 function cellText(value: ActCell) {
@@ -230,6 +230,11 @@ export async function readActFile(file: File): Promise<ActFile> {
 }
 
 const tolerance = 0.01
+export const defaultVatRate = 20
+
+export function vatFromTotal(total: number, rate = defaultVatRate) {
+  return Math.round(((total * rate) / (100 + rate)) * 100) / 100
+}
 
 function sameAmount(left: number, right: number) {
   return Math.abs(Math.abs(left) - Math.abs(right)) <= tolerance
@@ -329,12 +334,15 @@ export function compareActs(
     }
     const total = Math.abs(row.total)
     if (!sameAmount(invoiceFiscalTotal(invoice), total)) {
-      push('total', money(invoiceFiscalTotal(invoice)), money(total))
+      const vat = row.vat !== null ? Math.abs(row.vat) : vatFromTotal(total)
+      const taxable = Math.round((total - vat) * 100) / 100
+      push(
+        'total',
+        `${money(invoiceFiscalTotal(invoice))} (imponibile ${money(invoice.taxableAmount ?? 0)} + TVA ${money(invoice.vat ?? 0)})`,
+        `${money(total)} (imponibile ${money(taxable)} + TVA ${money(vat)}${row.vat === null ? ' al 20%' : ''})`,
+      )
       correction.total = total
-    }
-    if (row.vat !== null && !sameAmount(invoice.vat ?? 0, row.vat)) {
-      push('vat', money(invoice.vat ?? 0), money(Math.abs(row.vat)))
-      correction.vat = Math.abs(row.vat)
+      correction.vat = vat
     }
     if (Object.keys(correction).length > 1) {
       corrections.set(invoice.id, correction)

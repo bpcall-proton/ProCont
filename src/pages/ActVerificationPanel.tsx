@@ -313,9 +313,11 @@ export function ActVerificationPanel() {
             </div>
           )}
           <p className="act-hint">
-            Applica correzioni aggiorna numero, data, totale e TVA delle fatture
-            abbinate (l'imponibile diventa totale − TVA). Il nome del fornitore
-            non viene modificato. Le fatture mancanti vanno inserite o
+            Se il totale (Debet) coincide, TVA e imponibile sono considerati
+            corretti. Se è diverso, Applica correzioni imposta il totale
+            dell'atto, la TVA dell'atto oppure il 20% scorporato dal totale, e
+            l'imponibile = totale − TVA. Corregge anche numero e data; il nome
+            del fornitore non viene modificato. Le fatture mancanti vanno inserite o
             controllate a mano. Totale atti nel periodo:{' '}
             {money(
               results.reduce(
