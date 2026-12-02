@@ -5650,7 +5650,9 @@ form {
 }
 
 .act-issue-missing-in-program,
-.act-issue-missing-in-act {
+.act-issue-missing-in-act,
+.act-issue-duplicate-in-program,
+.act-issue-duplicate-in-act {
   background: rgba(255, 77, 109, 0.18);
 }
 

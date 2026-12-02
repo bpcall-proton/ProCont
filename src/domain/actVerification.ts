@@ -19,6 +19,8 @@ export interface ActFile {
 export type ActIssueKind =
   | 'missing-in-program'
   | 'missing-in-act'
+  | 'duplicate-in-program'
+  | 'duplicate-in-act'
   | 'number'
   | 'date'
   | 'total'
@@ -338,6 +340,39 @@ export function compareActs(
   for (const invoice of invoices) {
     const key = normalizeInvoiceNumber(invoice.number)
     if (key) byNumber.set(key, [...(byNumber.get(key) ?? []), invoice])
+  }
+  for (const [key, group] of byNumber) {
+    if (group.length < 2) continue
+    issues.push({
+      id: `duplicate-program:${key}`,
+      kind: 'duplicate-in-program',
+      invoiceId: group[0].id,
+      actRow: null,
+      programValue: group
+        .map((invoice) => `${invoice.number} del ${invoice.date} · ${money(invoiceFiscalTotal(invoice))}`)
+        .join(' | '),
+      actValue: '—',
+      reference: `${group.length} fatture registrate con lo stesso numero`,
+    })
+  }
+  const actByNumber = new Map<string, ActRow[]>()
+  for (const row of actRows) {
+    const key = normalizeInvoiceNumber(row.number)
+    if (key) actByNumber.set(key, [...(actByNumber.get(key) ?? []), row])
+  }
+  for (const [key, group] of actByNumber) {
+    if (group.length < 2) continue
+    issues.push({
+      id: `duplicate-act:${key}`,
+      kind: 'duplicate-in-act',
+      invoiceId: null,
+      actRow: group[0],
+      programValue: '—',
+      actValue: group
+        .map((row) => `${row.number} del ${row.date} · ${money(row.total)}`)
+        .join(' | '),
+      reference: group.map((row) => row.reference).join(' · '),
+    })
   }
   const matches: { row: ActRow; invoice: AccountingInvoice }[] = []
   const unmatchedRows: ActRow[] = []
