@@ -21,6 +21,8 @@ interface LoadedActFile extends ActFile {
 const issueLabels: Record<ActIssueKind, string> = {
   'missing-in-program': 'Manca nel programma',
   'missing-in-act': "Manca nell'atto",
+  'duplicate-in-program': 'Doppione nel programma',
+  'duplicate-in-act': "Doppione nell'atto",
   number: 'Numero fattura diverso',
   date: 'Data diversa',
   total: 'Totale diverso',
