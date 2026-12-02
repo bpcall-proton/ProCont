@@ -66,7 +66,7 @@ function cellText(value: ActCell) {
 export function parseActAmount(value: ActCell): number | null {
   if (typeof value === 'number') return Number.isFinite(value) ? value : null
   let text = cellText(value).replace(/[\s\u00a0']/g, '')
-  if (!text) return null
+  if (!text || text.includes('%')) return null
   text = text.replace(/[^\d,.-]/g, '')
   if (!/\d/.test(text)) return null
   const lastComma = text.lastIndexOf(',')
@@ -141,20 +141,20 @@ function detectColumnCandidates(rows: ActCell[][]) {
     const next = rows[index + 1] ?? []
     const width = Math.max(rows[index].length, next.length)
     const cells = Array.from({ length: width }, (_, cellIndex) =>
-      `${cellText(rows[index][cellIndex])} ${cellText(next[cellIndex])}`.trim(),
+      [cellText(rows[index][cellIndex]), cellText(next[cellIndex])]
+        .filter((part) => part && !/\d/.test(part))
+        .join(' '),
     )
     const find = (pattern: RegExp, exclude: number[] = []) =>
       cells.findIndex(
         (cell, cellIndex) =>
-          !exclude.includes(cellIndex) && cell.length < 60 &&
-          !/\d/.test(cell) && pattern.test(cell),
+          !exclude.includes(cellIndex) && cell.length < 60 && pattern.test(cell),
       )
     const date = find(headerPatterns.date)
     const vat = cells.findIndex(
       (cell, cellIndex) =>
         cellIndex !== date &&
         cell.length < 60 &&
-          !/\d/.test(cell) &&
         headerPatterns.vat.test(cell) &&
         !/(inclus|incl\b|cu\s*tva|with\s*vat|с\s*ндс)/i.test(cell),
     )
@@ -163,7 +163,6 @@ function detectColumnCandidates(rows: ActCell[][]) {
         (cell, cellIndex) =>
           ![date, vat].includes(cellIndex) &&
           cell.length < 60 &&
-          !/\d/.test(cell) &&
           pattern.test(cell) &&
           !headerPatterns.net.test(cell),
       )
