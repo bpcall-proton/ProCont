@@ -162,7 +162,7 @@ function detectColumns(rows: ActCell[][]) {
     const document = find(headerPatterns.document, [date, total, vat])
     const number =
       document >= 0 ? document : find(headerPatterns.number, [date, total, vat])
-    if (total >= 0 && (date >= 0 || number >= 0)) {
+    if ((total >= 0 && (date >= 0 || number >= 0)) || (total < 0 && number >= 0)) {
       const detected = { headerIndex: index, columns: { date, number, total, vat } }
       if (date >= 0) return detected
       fallback ??= detected
@@ -185,7 +185,19 @@ function rowFromCells(
       (columns.date >= 0 ? parseActDate(cells[columns.date]) : '') ||
       parseActDate(numberCell) ||
       parseActDate(joined)
-    const total = parseActAmount(cells[columns.total])
+    const total =
+      columns.total >= 0
+        ? parseActAmount(cells[columns.total])
+        : (cells
+            .map((cell, cellIndex) =>
+              cellIndex > columns.number &&
+              cellIndex !== columns.vat &&
+              cellIndex !== columns.date &&
+              !parseActDate(cell)
+                ? parseActAmount(cell)
+                : null,
+            )
+            .find((amount) => amount !== null && amount !== 0) ?? null)
     const number = extractNumber(numberCell) || extractNumber(joined)
     if (!date || !number || total === null || total === 0) return null
     return {
