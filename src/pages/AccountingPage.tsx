@@ -9,6 +9,7 @@ import {
   type MouseEvent,
 } from 'react'
 import { AttachmentItem } from '../components/AttachmentItem'
+import { ActVerificationPanel } from './ActVerificationPanel'
 import {
   activeAccounting,
   addDays,
@@ -58,7 +59,12 @@ import type {
 import { useStoredFilters } from '../hooks/useStoredFilters'
 import { useAppStore } from '../store/AppStoreContext'
 
-type Section = 'invoices' | 'takings' | 'contacts' | 'expenses'
+type Section =
+  | 'invoices'
+  | 'takings'
+  | 'contacts'
+  | 'expenses'
+  | 'actVerification'
 
 function numberValue(value: string) {
   const parsed = Number(value.replace(',', '.'))
@@ -326,6 +332,7 @@ export function AccountingPage({
             ['takings', 'Incassi'],
             ['contacts', 'Venditori e fornitori'],
             ['expenses', 'Spese, affitti e contabile'],
+            ['actVerification', 'Verifica Atti'],
           ].map(([id, label]) => (
             <button
               className={section === id ? 'active' : ''}
@@ -353,6 +360,9 @@ export function AccountingPage({
           {section === 'contacts' && <ContactsPanel />}
           {section === 'expenses' && (
             <ExpensesPanel onOpenControl={setExpenseControlKind} />
+          )}
+          {section === 'actVerification' && (
+            <ActVerificationPanel key={active.company.id} />
           )}
         </>
       )}

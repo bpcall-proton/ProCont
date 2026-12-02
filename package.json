@@ -24,6 +24,7 @@
     "@capacitor/android": "7.6.8",
     "@capacitor/core": "7.6.8",
     "firebase": "12.15.0",
+    "pdfjs-dist": "5.4.624",
     "react": "19.2.6",
     "react-dom": "19.2.6",
     "tesseract.js": "7.0.0",

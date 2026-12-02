@@ -5587,3 +5587,75 @@ select {
 form {
   scroll-margin-top: 90px;
 }
+
+.act-verification-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+}
+
+.act-verification-controls label:first-child {
+  display: grid;
+  gap: 6px;
+  width: 200px;
+}
+
+.act-upload {
+  position: relative;
+  overflow: hidden;
+}
+
+.act-upload input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.act-file-list,
+.act-summary {
+  display: grid;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.act-file {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(180px, 280px) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.act-file span,
+.act-summary div {
+  display: grid;
+  gap: 2px;
+}
+
+.act-file small,
+.act-summary small {
+  color: var(--muted);
+}
+
+.act-issue {
+  display: inline-block;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  background: rgba(255, 176, 32, 0.16);
+}
+
+.act-issue-missing-in-program,
+.act-issue-missing-in-act {
+  background: rgba(255, 77, 109, 0.18);
+}
+
+.act-hint {
+  margin: 12px 0 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
