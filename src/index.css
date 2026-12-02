@@ -5557,3 +5557,13 @@ select {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+.edit-return-highlight,
+.edit-return-highlight > td {
+  background: rgba(0, 229, 255, 0.16);
+  transition: background 400ms ease;
+}
+
+form {
+  scroll-margin-top: 90px;
+}

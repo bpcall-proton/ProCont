@@ -35,6 +35,7 @@ import { TakingsArchivePage } from './pages/TakingsArchivePage'
 import type { InterfaceLanguage } from './domain/types'
 import { AppStoreProvider } from './store/AppStoreProvider'
 import { useAppStore } from './store/AppStoreContext'
+import { useEditNavigation } from './hooks/useEditNavigation'
 
 type Page =
   | 'dashboard'
@@ -161,6 +162,7 @@ function Workspace() {
     setActiveAccountingCompany,
   } = useAppStore()
   const [page, setPage] = useState<Page>('dashboard')
+  useEditNavigation()
   const reviewPresented = useRef(false)
   const language = state.dataSettings.language
   const activeCompany =
