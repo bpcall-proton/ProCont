@@ -1975,6 +1975,10 @@ export function TakingsPanel({ compact = false }: TakingsPanelProps) {
         .reduce((sum, taking) => sum + realTaking(taking), 0),
     ),
   }))
+  const visibleSellerTakingSummaries = sellerTakingSummaries.filter(
+    ({ real: sellerReal }) => sellerReal > 0.005,
+  )
+  const workedDays = [...new Set(takings.map((taking) => taking.date))].sort()
   const takingSummaryPeriod = monthFilter
     ? new Intl.DateTimeFormat('it-IT', {
         month: 'long',
@@ -2254,7 +2258,10 @@ export function TakingsPanel({ compact = false }: TakingsPanelProps) {
           </div>
         </div>
         <div className="taking-seller-card-grid">
-          {sellerTakingSummaries.map(({ seller, real: sellerReal }) => (
+          {visibleSellerTakingSummaries.length === 0 && (
+            <p>Nessun incasso reale nel periodo.</p>
+          )}
+          {visibleSellerTakingSummaries.map(({ seller, real: sellerReal }) => (
             <button
               className={`taking-seller-card ${
                 activeSellerFilter === seller.id ? 'active' : ''
@@ -2280,6 +2287,37 @@ export function TakingsPanel({ compact = false }: TakingsPanelProps) {
           ))}
         </div>
       </section>
+      {(monthFilter || activeSellerFilter) && (
+        <section className="panel taking-worked-days">
+          <div className="panel-heading">
+            <div>
+              <span className="eyebrow">GIORNI LAVORATI</span>
+              <h2>
+                {workedDays.length}{' '}
+                {workedDays.length === 1 ? 'giorno' : 'giorni'}
+              </h2>
+              <p>
+                {activeSellerFilter
+                  ? data.sellers.find((seller) => seller.id === activeSellerFilter)?.name
+                  : 'Tutti i venditori'}{' '}
+                · {takingSummaryPeriod}
+              </p>
+            </div>
+          </div>
+          <div className="taking-worked-days-list">
+            {workedDays.map((day) => (
+              <span key={day}>
+                {new Intl.DateTimeFormat('it-IT', {
+                  weekday: 'short',
+                  day: '2-digit',
+                  month: '2-digit',
+                  timeZone: 'UTC',
+                }).format(new Date(`${day}T00:00:00Z`))}
+              </span>
+            ))}
+          </div>
+        </section>
+      )}
       <section className="panel accounting-records-panel">
         <div className="table-toolbar invoice-table-toolbar">
           <h2>Storico incassi</h2>
@@ -3338,8 +3376,12 @@ function ExpensesPanel({
     useState<AccountingExpense['recurrence']>('once')
   const [expenseEndDate, setExpenseEndDate] = useState('')
   const [expenseSellerId, setExpenseSellerId] = useState('')
+  const [lastExpenseAllocation, setLastExpenseAllocation] = useStoredFilters(
+    `accounting-expense-allocation:${data.company?.id ?? 'none'}`,
+    { sellerIds: [] as string[] },
+  )
   const [expenseAllocationSellerIds, setExpenseAllocationSellerIds] =
-    useState<string[]>([])
+    useState<string[]>(() => lastExpenseAllocation.sellerIds)
   const [expenseAttachmentImages, setExpenseAttachmentImages] = useState<
     string[]
   >([])
@@ -3454,7 +3496,11 @@ function ExpensesPanel({
     setExpenseRecurrence('once')
     setExpenseEndDate('')
     setExpenseSellerId('')
-    setExpenseAllocationSellerIds([])
+    if (expenseType !== 'stipendio') {
+      setLastExpenseAllocation({ sellerIds: expenseAllocationSellerIds })
+    } else {
+      setExpenseAllocationSellerIds(lastExpenseAllocation.sellerIds)
+    }
     setExpenseAttachmentImages([])
   }
 
@@ -3731,7 +3777,7 @@ function ExpensesPanel({
               setExpenseRecurrence('once')
               setExpenseEndDate('')
               setExpenseSellerId('')
-              setExpenseAllocationSellerIds([])
+              setExpenseAllocationSellerIds(lastExpenseAllocation.sellerIds)
               setExpenseAttachmentImages([])
             }}>Annulla</button>}
             <button className="button button-primary" type="submit">{editingExpenseId ? 'Salva modifica' : 'Registra'}</button>
