@@ -5,11 +5,38 @@ const finishLabel = /^(salva|aggiorna|annulla)/i
 const rowSelector = 'tr, li, .record-card, [data-edit-row]'
 const fieldSelector =
   'input:not([type="hidden"]):not([type="file"]):not(:disabled), select:not(:disabled), textarea:not(:disabled)'
-const errorSelector = '.form-error, .import-message'
+const errorSelector = '.form-error'
 
 interface PendingEdit {
   row: Element
   form: HTMLFormElement | null
+  scroller: Element
+  scrollTop: number
+}
+
+function scrollContainer(element: Element) {
+  for (
+    let current = element.parentElement;
+    current;
+    current = current.parentElement
+  ) {
+    const { overflowY } = window.getComputedStyle(current)
+    if (
+      (overflowY === 'auto' || overflowY === 'scroll') &&
+      current.scrollHeight > current.clientHeight
+    ) {
+      return current
+    }
+  }
+  return document.scrollingElement ?? document.documentElement
+}
+
+function formErrorText(form: HTMLFormElement) {
+  const scope = form.closest('section, .page-stack') ?? form
+  return Array.from(scope.querySelectorAll(errorSelector))
+    .map((element) => element.textContent?.trim() ?? '')
+    .filter(Boolean)
+    .join('\n')
 }
 
 function buttonLabel(button: HTMLElement) {
@@ -53,8 +80,11 @@ function showEditForm(form: HTMLFormElement) {
   form.querySelector<HTMLElement>(fieldSelector)?.focus({ preventScroll: true })
 }
 
-function returnToRow(row: Element) {
-  if (!row.isConnected) return
+function returnToRow({ row, scroller, scrollTop }: PendingEdit) {
+  if (!row.isConnected) {
+    scroller.scrollTo({ top: scrollTop, behavior: 'smooth' })
+    return
+  }
   row.scrollIntoView({ behavior: 'smooth', block: 'center' })
   row.classList.add('edit-return-highlight')
   window.setTimeout(() => row.classList.remove('edit-return-highlight'), 2000)
@@ -67,14 +97,13 @@ export function useEditNavigation() {
     function finishEdit(form: HTMLFormElement) {
       const edit = pending
       if (!edit || edit.form !== form) return
+      const errorBefore = formErrorText(form)
       window.setTimeout(() => {
         if (pending !== edit) return
-        const error = form.isConnected
-          ? form.querySelector(errorSelector)
-          : null
-        if (error?.textContent?.trim()) return
+        const errorAfter = form.isConnected ? formErrorText(form) : ''
+        if (errorAfter && errorAfter !== errorBefore) return
         pending = null
-        returnToRow(edit.row)
+        returnToRow(edit)
       }, 150)
     }
 
@@ -85,6 +114,8 @@ export function useEditNavigation() {
       if (editLabel.test(label)) {
         const root = button.closest('main') ?? document
         const row = button.closest(rowSelector) ?? button
+        const scroller = scrollContainer(row)
+        const scrollTop = scroller.scrollTop
         const forms = visibleForms(root)
         const before = new Map(forms.map((form) => [form, formSnapshot(form)]))
         afterRender(() => {
@@ -93,7 +124,7 @@ export function useEditNavigation() {
             (form) => before.get(form) !== formSnapshot(form),
           )
           const form = changed ?? nearestPrecedingForm(current, button)
-          pending = { row, form }
+          pending = { row, form, scroller, scrollTop }
           if (form) showEditForm(form)
         })
         return
