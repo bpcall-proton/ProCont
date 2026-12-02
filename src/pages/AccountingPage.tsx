@@ -3391,17 +3391,21 @@ function ExpensesPanel({
     companyId: expenseCompanyId,
     sellerIds: lastExpenseAllocation.sellerIds,
   }))
-  const expenseAllocationSellerIds = (
+  const rawExpenseAllocationSellerIds =
     expenseAllocation.companyId === expenseCompanyId
       ? expenseAllocation.sellerIds
       : lastExpenseAllocation.sellerIds
-  ).filter((sellerId) => data.sellers.some((seller) => seller.id === sellerId))
   const setExpenseAllocationSellerIds = (sellerIds: string[]) =>
     setExpenseAllocation({ companyId: expenseCompanyId, sellerIds })
   const [expenseAttachmentImages, setExpenseAttachmentImages] = useState<
     string[]
   >([])
   const [editingExpenseId, setEditingExpenseId] = useState<string | null>(null)
+  const expenseAllocationSellerIds = editingExpenseId
+    ? rawExpenseAllocationSellerIds
+    : rawExpenseAllocationSellerIds.filter((sellerId) =>
+        data.sellers.some((seller) => seller.id === sellerId),
+      )
   const [rentalProperty, setRentalProperty] = useState('')
   const [rentalTotal, setRentalTotal] = useState('')
   const [rentalNotes, setRentalNotes] = useState('')
