@@ -44,12 +44,17 @@ function guessSupplier(file: ActFile, suppliers: AccountingSupplier[]) {
         supplier.taxId.trim().length >= 6 &&
         compact.includes(supplier.taxId.replace(/\D/g, '')),
     ) ??
-    suppliers.find((supplier) => {
-      const name = normalizedText(supplier.name)
-        .replace(/\b(srl|sa|sc|ii|ip|s r l)\b/g, ' ')
-        .trim()
-      return name.length >= 3 && text.includes(name)
-    })
+    suppliers
+      .map((supplier) => ({
+        supplier,
+        name: normalizedText(supplier.name)
+          .replace(/\b(srl|sa|sc|ii|ip|s r l)\b/g, ' ')
+          .replace(/\s+/g, ' ')
+          .trim(),
+      }))
+      .filter(({ name }) => name.length >= 3 && text.includes(name))
+      .sort((left, right) => right.name.length - left.name.length)[0]
+      ?.supplier
   )?.id ?? ''
 }
 
