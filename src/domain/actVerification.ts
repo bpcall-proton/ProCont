@@ -46,7 +46,9 @@ const headerPatterns = {
   date: /^(data|dat[aă]|date|дата)\b/i,
   document: /(document|factur|fattura|num[aă]r|numero|№|номер)/i,
   number: /\bn[ru]?\b\.?(?!\s*ord)/i,
-  total: /(debet|debit|дебет|total|sum[aă]|suma|importo|amount|сумма)/i,
+  debit: /(debet|debit|дебет)/i,
+  total: /(total|sum[aă]|suma|importo|amount|сумма)/i,
+  net: /(imponibil|net|f[aă]r[aă]\s*tva|без\s*ндс)/i,
   credit: /(credit|кредит)/i,
   vat: /(tva|iva|vat|ндс|nds)/i,
 }
@@ -143,8 +145,20 @@ function detectColumns(rows: ActCell[][]) {
       )
     const date = find(headerPatterns.date)
     const vat = find(headerPatterns.vat)
-    const debit = find(headerPatterns.total, [date, vat])
-    const total = debit >= 0 ? debit : find(headerPatterns.credit, [date, vat])
+    const findGross = (pattern: RegExp) =>
+      cells.findIndex(
+        (cell, cellIndex) =>
+          ![date, vat].includes(cellIndex) &&
+          cell.length < 60 &&
+          pattern.test(cell) &&
+          !headerPatterns.net.test(cell),
+      )
+    const gross = [
+      findGross(headerPatterns.debit),
+      findGross(/total/i),
+      findGross(headerPatterns.total),
+    ].find((cellIndex) => cellIndex >= 0)
+    const total = gross ?? find(headerPatterns.credit, [date, vat])
     const document = find(headerPatterns.document, [date, total, vat])
     const number =
       document >= 0 ? document : find(headerPatterns.number, [date, total, vat])
