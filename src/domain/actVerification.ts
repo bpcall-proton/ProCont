@@ -44,12 +44,16 @@ export interface ActCorrection {
 
 const headerPatterns = {
   date: /^(data|dat[aă]|date|дата)\b/i,
-  number: /(n[ru]?\.?\s*(fatt|doc|fact)|num[aă]r|numero|nr\b|n\.|№|номер|factur|fattura|document)/i,
-  total: /(total|sum[aă]|suma|importo|amount|сумма|debit|credit|дебет|кредит)/i,
+  document: /(document|factur|fattura|num[aă]r|numero|№|номер)/i,
+  number: /\bn[ru]?\b\.?(?!\s*ord)/i,
+  total: /(debet|debit|дебет|total|sum[aă]|suma|importo|amount|сумма)/i,
+  credit: /(credit|кредит)/i,
   vat: /(tva|iva|vat|ндс|nds)/i,
 }
 
-const numberPattern = /\b([A-Za-z]{2,4})[\s\-/№#.]*0*(\d{3,12})\b/
+const explicitNumberPattern = /\b(?:nr|no|n)\.?\s*([A-Za-z]{1,4})[\s\-/]*(\d{3,12})\b/i
+const numberPattern = /\b([A-Za-z]{2,4})[\s\-/№#.]*(\d{3,12})\b/g
+const notSeries = new Set(['NR', 'NO', 'NUM', 'DIN', 'DE', 'DEL'])
 
 function cellText(value: ActCell) {
   if (value === null || value === undefined) return ''
@@ -105,8 +109,15 @@ export function normalizeInvoiceNumber(value: string) {
 }
 
 function extractNumber(text: string) {
-  const match = text.match(numberPattern)
-  return match ? `${match[1].toUpperCase()}${match[2]}` : ''
+  const explicit = text.match(explicitNumberPattern)
+  if (explicit && !notSeries.has(explicit[1].toUpperCase())) {
+    return `${explicit[1].toUpperCase()}${explicit[2]}`
+  }
+  for (const match of text.matchAll(numberPattern)) {
+    const series = match[1].toUpperCase()
+    if (!notSeries.has(series)) return `${series}${match[2]}`
+  }
+  return ''
 }
 
 interface ColumnMap {
@@ -117,8 +128,14 @@ interface ColumnMap {
 }
 
 function detectColumns(rows: ActCell[][]) {
-  for (let index = 0; index < Math.min(rows.length, 40); index += 1) {
-    const cells = rows[index].map(cellText)
+  let fallback: { headerIndex: number; columns: ColumnMap } | null = null
+  for (let index = 0; index < Math.min(rows.length, 60); index += 1) {
+    if (fallback && index > fallback.headerIndex + 2) break
+    const next = rows[index + 1] ?? []
+    const width = Math.max(rows[index].length, next.length)
+    const cells = Array.from({ length: width }, (_, cellIndex) =>
+      `${cellText(rows[index][cellIndex])} ${cellText(next[cellIndex])}`.trim(),
+    )
     const find = (pattern: RegExp, exclude: number[] = []) =>
       cells.findIndex(
         (cell, cellIndex) =>
@@ -126,13 +143,18 @@ function detectColumns(rows: ActCell[][]) {
       )
     const date = find(headerPatterns.date)
     const vat = find(headerPatterns.vat)
-    const total = find(headerPatterns.total, [vat])
-    const number = find(headerPatterns.number, [date, total, vat])
-    if (date >= 0 && total >= 0) {
-      return { headerIndex: index, columns: { date, number, total, vat } }
+    const debit = find(headerPatterns.total, [date, vat])
+    const total = debit >= 0 ? debit : find(headerPatterns.credit, [date, vat])
+    const document = find(headerPatterns.document, [date, total, vat])
+    const number =
+      document >= 0 ? document : find(headerPatterns.number, [date, total, vat])
+    if (total >= 0 && (date >= 0 || number >= 0)) {
+      const detected = { headerIndex: index, columns: { date, number, total, vat } }
+      if (date >= 0) return detected
+      fallback ??= detected
     }
   }
-  return null
+  return fallback
 }
 
 function rowFromCells(
@@ -144,13 +166,17 @@ function rowFromCells(
   const joined = texts.filter(Boolean).join(' ')
   if (!joined) return null
   if (columns) {
-    const date = parseActDate(cells[columns.date])
-    const total = parseActAmount(cells[columns.total])
-    if (!date || total === null || total === 0) return null
     const numberCell = columns.number >= 0 ? texts[columns.number] : ''
+    const date =
+      (columns.date >= 0 ? parseActDate(cells[columns.date]) : '') ||
+      parseActDate(numberCell) ||
+      parseActDate(joined)
+    const total = parseActAmount(cells[columns.total])
+    const number = extractNumber(numberCell) || extractNumber(joined)
+    if (!date || !number || total === null || total === 0) return null
     return {
       date,
-      number: extractNumber(numberCell) || extractNumber(joined) || numberCell,
+      number,
       total,
       vat: columns.vat >= 0 ? parseActAmount(cells[columns.vat]) : null,
       reference,
@@ -159,7 +185,7 @@ function rowFromCells(
   const date = parseActDate(joined)
   const number = extractNumber(joined)
   const amounts = texts
-    .filter((text) => !parseActDate(text) && !numberPattern.test(text))
+    .filter((text) => !parseActDate(text) && !extractNumber(text))
     .map(parseActAmount)
     .filter((amount): amount is number => amount !== null && amount !== 0)
   if (!date || !number || amounts.length === 0) return null
