@@ -132,6 +132,7 @@ interface ColumnMap {
 interface DetectedColumns {
   headerIndex: number
   columns: ColumnMap
+  alternative?: boolean
 }
 
 function detectColumnCandidates(rows: ActCell[][]) {
@@ -185,6 +186,7 @@ function detectColumnCandidates(rows: ActCell[][]) {
         candidates.push({
           headerIndex: index,
           columns: { date, number, total: credit, vat },
+          alternative: true,
         })
       }
     }
@@ -258,7 +260,11 @@ export function parseActTable(
   if (candidates.length === 0) return parseFrom(null)
   let best: ActRow[] = []
   let bestScore = -1
-  for (const candidate of candidates) {
+  const primary = candidates.filter((candidate) => !candidate.alternative)
+  const hasPrimaryRows = primary.some(
+    (candidate) => parseFrom(candidate).length > 0,
+  )
+  for (const candidate of hasPrimaryRows ? primary : candidates) {
     const parsed = parseFrom(candidate)
     const { columns } = candidate
     const detail =
