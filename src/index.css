@@ -2846,6 +2846,26 @@ select {
   color: var(--muted);
 }
 
+.taking-worked-days p {
+  margin: 5px 0 0;
+  color: var(--muted);
+  font-size: 0.76rem;
+}
+
+.taking-worked-days-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.taking-worked-days-list span {
+  padding: 5px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 0.8rem;
+  text-transform: capitalize;
+}
+
 .taking-seller-summary p {
   margin: 5px 0 0;
   font-size: 0.76rem;
