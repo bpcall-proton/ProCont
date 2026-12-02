@@ -145,13 +145,15 @@ function detectColumnCandidates(rows: ActCell[][]) {
     const find = (pattern: RegExp, exclude: number[] = []) =>
       cells.findIndex(
         (cell, cellIndex) =>
-          !exclude.includes(cellIndex) && cell.length < 60 && pattern.test(cell),
+          !exclude.includes(cellIndex) && cell.length < 60 &&
+          !/\d/.test(cell) && pattern.test(cell),
       )
     const date = find(headerPatterns.date)
     const vat = cells.findIndex(
       (cell, cellIndex) =>
         cellIndex !== date &&
         cell.length < 60 &&
+          !/\d/.test(cell) &&
         headerPatterns.vat.test(cell) &&
         !/(inclus|incl\b|cu\s*tva|with\s*vat|с\s*ндс)/i.test(cell),
     )
@@ -160,6 +162,7 @@ function detectColumnCandidates(rows: ActCell[][]) {
         (cell, cellIndex) =>
           ![date, vat].includes(cellIndex) &&
           cell.length < 60 &&
+          !/\d/.test(cell) &&
           pattern.test(cell) &&
           !headerPatterns.net.test(cell),
       )
