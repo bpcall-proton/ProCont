@@ -177,6 +177,13 @@ function detectColumnCandidates(rows: ActCell[][]) {
         headerIndex: index,
         columns: { date, number, total, vat },
       })
+      const credit = find(headerPatterns.credit, [date, vat, total, number])
+      if (credit >= 0 && credit !== total) {
+        candidates.push({
+          headerIndex: index,
+          columns: { date, number, total: credit, vat },
+        })
+      }
     }
   }
   return candidates
@@ -244,12 +251,24 @@ export function parseActTable(
     }
     return result
   }
+  const candidates = detectColumnCandidates(rows)
+  if (candidates.length === 0) return parseFrom(null)
   let best: ActRow[] = []
-  for (const candidate of detectColumnCandidates(rows)) {
+  let bestScore = -1
+  for (const candidate of candidates) {
     const parsed = parseFrom(candidate)
-    if (parsed.length > best.length) best = parsed
+    const { columns } = candidate
+    const detail =
+      (columns.date >= 0 ? 1 : 0) +
+      (columns.vat >= 0 ? 1 : 0) +
+      (columns.number >= 0 ? 1 : 0)
+    const score = parsed.length * 10 + detail
+    if (score > bestScore) {
+      best = parsed
+      bestScore = score
+    }
   }
-  return best.length > 0 ? best : parseFrom(null)
+  return best
 }
 
 export async function readActFile(file: File): Promise<ActFile> {
