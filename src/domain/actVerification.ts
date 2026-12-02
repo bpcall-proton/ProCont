@@ -263,16 +263,27 @@ export function compareActs(
   const issues: ActIssue[] = []
   const corrections = new Map<string, ActCorrection>()
   const unmatchedInvoices = new Set(invoices.map((invoice) => invoice.id))
-  const byNumber = new Map<string, AccountingInvoice>()
+  const byNumber = new Map<string, AccountingInvoice[]>()
   for (const invoice of invoices) {
     const key = normalizeInvoiceNumber(invoice.number)
-    if (key) byNumber.set(key, invoice)
+    if (key) byNumber.set(key, [...(byNumber.get(key) ?? []), invoice])
   }
   const matches: { row: ActRow; invoice: AccountingInvoice }[] = []
   const unmatchedRows: ActRow[] = []
   for (const row of actRows) {
-    const invoice = byNumber.get(normalizeInvoiceNumber(row.number))
-    if (invoice && unmatchedInvoices.has(invoice.id)) {
+    const sameNumber = (
+      byNumber.get(normalizeInvoiceNumber(row.number)) ?? []
+    ).filter((item) => unmatchedInvoices.has(item.id))
+    const invoice =
+      sameNumber.find(
+        (item) =>
+          item.date === row.date &&
+          sameAmount(invoiceFiscalTotal(item), row.total),
+      ) ??
+      sameNumber.find((item) => item.date === row.date) ??
+      sameNumber.find((item) => sameAmount(invoiceFiscalTotal(item), row.total)) ??
+      sameNumber[0]
+    if (invoice) {
       unmatchedInvoices.delete(invoice.id)
       matches.push({ row, invoice })
     } else {
