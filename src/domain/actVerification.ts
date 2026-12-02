@@ -144,7 +144,13 @@ function detectColumns(rows: ActCell[][]) {
           !exclude.includes(cellIndex) && cell.length < 60 && pattern.test(cell),
       )
     const date = find(headerPatterns.date)
-    const vat = find(headerPatterns.vat)
+    const vat = cells.findIndex(
+      (cell, cellIndex) =>
+        cellIndex !== date &&
+        cell.length < 60 &&
+        headerPatterns.vat.test(cell) &&
+        !/(total|inclus|incl\b|cu\s*tva|с\s*ндс)/i.test(cell),
+    )
     const findGross = (pattern: RegExp) =>
       cells.findIndex(
         (cell, cellIndex) =>
