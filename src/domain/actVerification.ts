@@ -284,11 +284,11 @@ export function compareActs(
     const sameTotal = open.filter((invoice) =>
       sameAmount(invoiceFiscalTotal(invoice), row.total),
     )
-    const sameDate = open.filter((invoice) => invoice.date === row.date)
+    const sameTotalAndDate = sameTotal.filter(
+      (invoice) => invoice.date === row.date,
+    )
     const candidate =
-      sameTotal.find((invoice) => invoice.date === row.date) ??
-      sameTotal[0] ??
-      (sameDate.length === 1 ? sameDate[0] : undefined)
+      sameTotalAndDate.length === 1 ? sameTotalAndDate[0] : undefined
     if (candidate) {
       unmatchedInvoices.delete(candidate.id)
       matches.push({ row, invoice: candidate })
