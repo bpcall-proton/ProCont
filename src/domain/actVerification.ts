@@ -341,10 +341,10 @@ export function compareActs(
     const key = normalizeInvoiceNumber(invoice.number)
     if (key) byNumber.set(key, [...(byNumber.get(key) ?? []), invoice])
   }
-  for (const [key, group] of byNumber) {
+  for (const group of byNumber.values()) {
     if (group.length < 2) continue
     issues.push({
-      id: `duplicate-program:${key}`,
+      id: `duplicate-program:${group[0].id}`,
       kind: 'duplicate-in-program',
       invoiceId: group[0].id,
       actRow: null,
@@ -360,10 +360,10 @@ export function compareActs(
     const key = normalizeInvoiceNumber(row.number)
     if (key) actByNumber.set(key, [...(actByNumber.get(key) ?? []), row])
   }
-  for (const [key, group] of actByNumber) {
+  for (const group of actByNumber.values()) {
     if (group.length < 2) continue
     issues.push({
-      id: `duplicate-act:${key}`,
+      id: `duplicate-act:${group[0].reference}`,
       kind: 'duplicate-in-act',
       invoiceId: null,
       actRow: group[0],
