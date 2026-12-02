@@ -1978,7 +1978,13 @@ export function TakingsPanel({ compact = false }: TakingsPanelProps) {
   const visibleSellerTakingSummaries = sellerTakingSummaries.filter(
     ({ real: sellerReal }) => sellerReal > 0.005,
   )
-  const workedDays = [...new Set(takings.map((taking) => taking.date))].sort()
+  const workedDays = [
+    ...new Set(
+      takings
+        .map((taking) => taking.date)
+        .filter((date) => /^\d{4}-\d{2}-\d{2}$/.test(date ?? '')),
+    ),
+  ].sort()
   const takingSummaryPeriod = monthFilter
     ? new Intl.DateTimeFormat('it-IT', {
         month: 'long',
