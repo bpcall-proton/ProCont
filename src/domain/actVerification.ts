@@ -153,7 +153,7 @@ function detectColumnCandidates(rows: ActCell[][]) {
         cellIndex !== date &&
         cell.length < 60 &&
         headerPatterns.vat.test(cell) &&
-        !/(total|inclus|incl\b|cu\s*tva|с\s*ндс)/i.test(cell),
+        !/(inclus|incl\b|cu\s*tva|with\s*vat|с\s*ндс)/i.test(cell),
     )
     const findGross = (pattern: RegExp) =>
       cells.findIndex(
