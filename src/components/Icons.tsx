@@ -116,3 +116,11 @@ export function ProductionIcon(props: IconProps) {
     </Svg>
   )
 }
+
+export function ReminderIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4l2-2Zm4 4h4" />
+    </Svg>
+  )
+}

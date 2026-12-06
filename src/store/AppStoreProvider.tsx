@@ -269,6 +269,9 @@ function resetActiveCompanySeason(state: AppState, companyId: string) {
         state.accounting.productionVerificationEntries.filter(
           (entry) => entry.companyId !== companyId,
         ),
+      reminders: state.accounting.reminders.filter(
+        (reminder) => reminder.companyId !== companyId,
+      ),
     },
   }
 }
@@ -327,6 +330,7 @@ function clearActiveCompanyData(state: AppState, companyId: string) {
       productionVerificationEntries: outsideCompany(
         state.accounting.productionVerificationEntries,
       ),
+      reminders: outsideCompany(state.accounting.reminders),
     },
   }
 }

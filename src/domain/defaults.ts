@@ -82,6 +82,7 @@ export function createEmptyAccountingState(companyId: string): AccountingState {
     verificationTransfers: [],
     productionVerificationSections: [],
     productionVerificationEntries: [],
+    reminders: [],
   }
 }
 

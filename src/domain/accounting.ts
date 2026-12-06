@@ -457,5 +457,6 @@ export function activeAccounting(state: AccountingState) {
     productionVerificationEntries: state.productionVerificationEntries.filter(
       (item) => item.companyId === id,
     ),
+    reminders: state.reminders.filter((item) => item.companyId === id),
   }
 }

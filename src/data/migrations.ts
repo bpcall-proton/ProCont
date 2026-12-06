@@ -608,6 +608,7 @@ export function parseLegacyAccountingJson(json: string): AccountingState {
     verificationTransfers: [],
     productionVerificationSections: [],
     productionVerificationEntries: [],
+    reminders: [],
   }
 }
 
@@ -1045,6 +1046,16 @@ export function normalizeStoredState(
             ),
           })),
         })),
+        reminders: records(accounting.reminders).map((reminder) => ({
+          id: text(reminder.id, crypto.randomUUID()),
+          companyId: text(reminder.companyId, fallbackCompanyId),
+          title: text(reminder.title),
+          note: text(reminder.note),
+          dueDate: text(reminder.dueDate),
+          flagged: reminder.flagged === true,
+          completedAt: text(reminder.completedAt),
+          createdAt: text(reminder.createdAt),
+        })),
         takings: (accounting.takings ?? []).map((taking) => ({
           ...taking,
           companyId: taking.companyId || fallbackCompanyId,
@@ -1188,6 +1199,10 @@ export function importLegacyIntoState(
       current.accounting.productionVerificationEntries,
       accounting.productionVerificationEntries,
     ),
+    reminders: mergeById(
+      current.accounting.reminders,
+      accounting.reminders ?? [],
+    ),
   }
   return {
     ...current,
@@ -1284,6 +1299,7 @@ export function importLegacyIntoActiveCompany(
   const productionVerificationEntries = companyRecords(
     imported.accounting.productionVerificationEntries,
   )
+  const reminders = companyRecords(imported.accounting.reminders ?? [])
 
   return {
     ...current,
@@ -1399,6 +1415,7 @@ export function importLegacyIntoActiveCompany(
         current.accounting.productionVerificationEntries,
         productionVerificationEntries,
       ),
+      reminders: mergeById(current.accounting.reminders, reminders),
     },
   }
 }

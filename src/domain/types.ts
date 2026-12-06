@@ -405,6 +405,17 @@ export interface ProductionVerificationEntry {
   ingredients: ProductionVerificationIngredientMovement[]
 }
 
+export interface Reminder {
+  id: string
+  companyId: string
+  title: string
+  note: string
+  dueDate: string
+  flagged: boolean
+  completedAt: string
+  createdAt: string
+}
+
 export interface AccountingState {
   companies: AccountingCompany[]
   activeCompanyId: string | null
@@ -428,6 +439,7 @@ export interface AccountingState {
   verificationTransfers: VerificationTransfer[]
   productionVerificationSections: ProductionVerificationSection[]
   productionVerificationEntries: ProductionVerificationEntry[]
+  reminders: Reminder[]
 }
 
 export interface ReviewInvoiceSuggestion {

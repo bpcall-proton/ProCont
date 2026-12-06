@@ -5661,3 +5661,57 @@ form {
   color: var(--muted);
   font-size: 0.8rem;
 }
+
+.sidebar nav button small.nav-alert-badge {
+  color: #fff;
+  background: #ef4444;
+  border-radius: 50%;
+  min-width: 22px;
+  height: 22px;
+  padding: 0;
+  display: inline-grid;
+  place-items: center;
+}
+
+.reminder-form {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto;
+  align-items: end;
+}
+
+.reminder-note-field {
+  grid-column: 1 / -1;
+}
+
+.reminder-note-field textarea {
+  width: 100%;
+  resize: vertical;
+}
+
+.reminder-table small {
+  display: block;
+}
+
+.reminder-note {
+  white-space: pre-wrap;
+}
+
+.reminder-table tr.reminder-due {
+  background: rgba(239, 68, 68, 0.16);
+  box-shadow: inset 4px 0 #ef4444;
+}
+
+.reminder-alarm {
+  color: #ef4444;
+  font-weight: 800;
+}
+
+.reminder-table tr.reminder-done td:nth-child(3) strong {
+  text-decoration: line-through;
+  opacity: 0.6;
+}
+
+@media (max-width: 760px) {
+  .reminder-form {
+    grid-template-columns: 1fr;
+  }
+}
