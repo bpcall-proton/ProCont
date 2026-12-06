@@ -1299,7 +1299,12 @@ export function importLegacyIntoActiveCompany(
   const productionVerificationEntries = companyRecords(
     imported.accounting.productionVerificationEntries,
   )
-  const reminders = companyRecords(imported.accounting.reminders ?? [])
+  const reminders = companyRecords(imported.accounting.reminders ?? []).map(
+    (reminder) =>
+      sourceCompanyId === targetCompanyId
+        ? reminder
+        : { ...reminder, id: `${reminder.id}-${targetCompanyId}` },
+  )
 
   return {
     ...current,
