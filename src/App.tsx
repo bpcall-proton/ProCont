@@ -10,6 +10,7 @@ import {
   PaidInvoicesIcon,
   ProductIcon,
   ProductionIcon,
+  ReminderIcon,
   ReportsIcon,
   ScanIcon,
   SettingsIcon,
@@ -28,11 +29,13 @@ import { ProductionPage } from './pages/ProductionPage'
 import { ProductionVerificationPage } from './pages/ProductionVerificationPage'
 import { ProductionWagesPage } from './pages/ProductionWagesPage'
 import { ReviewPage } from './pages/ReviewPage'
+import { RemindersPage } from './pages/RemindersPage'
 import { ReportsPage } from './pages/ReportsPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { StoresPage } from './pages/StoresPage'
 import { TakingsArchivePage } from './pages/TakingsArchivePage'
 import type { InterfaceLanguage } from './domain/types'
+import { activeReminderCount, localToday } from './domain/reminders'
 import { AppStoreProvider } from './store/AppStoreProvider'
 import { useAppStore } from './store/AppStoreContext'
 import { useEditNavigation } from './hooks/useEditNavigation'
@@ -52,6 +55,7 @@ type Page =
   | 'stores'
   | 'review'
   | 'settings'
+  | 'reminders'
 
 const navigation: {
   id: Page
@@ -149,6 +153,12 @@ const navigation: {
     icon: SettingsIcon,
     permission: 'manageSettings',
   },
+  {
+    id: 'reminders',
+    label: { it: 'Promemoria', ro: 'Mementouri', en: 'Reminders' },
+    icon: ReminderIcon,
+    permission: 'manageAccounting',
+  },
 ]
 
 function Workspace() {
@@ -162,6 +172,7 @@ function Workspace() {
     setActiveAccountingCompany,
   } = useAppStore()
   const [page, setPage] = useState<Page>('dashboard')
+  const [today, setToday] = useState(localToday)
   useEditNavigation()
   const reviewPresented = useRef(false)
   const language = state.dataSettings.language
@@ -172,9 +183,19 @@ function Workspace() {
   const activeStores = activeCompany
     ? state.stores.filter((store) => store.companyId === activeCompany.id).length
     : 0
+  const reminderCount = activeReminderCount(
+    state.accounting.reminders,
+    activeCompany?.id,
+    today,
+  )
   const hasActiveReviewDocuments = state.reviewDocuments.some(
     (document) => document.companyId === activeCompany?.id,
   )
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setToday(localToday()), 60_000)
+    return () => window.clearInterval(timer)
+  }, [])
 
   useEffect(() => {
     if (
@@ -241,6 +262,7 @@ function Workspace() {
     stores: <StoresPage />,
     review: <ReviewPage />,
     settings: <SettingsPage />,
+    reminders: <RemindersPage key={activeCompany?.id} />,
   }
   return (
     <div
@@ -270,6 +292,14 @@ function Workspace() {
                     {state.review.pending + state.review.unrecognized}
                   </small>
                 )}
+              {id === 'reminders' && reminderCount > 0 && (
+                <small
+                  aria-label={`${reminderCount} promemoria da vedere`}
+                  className="nav-alert-badge"
+                >
+                  {reminderCount}
+                </small>
+              )}
             </button>
             ))}
         </nav>

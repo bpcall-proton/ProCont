@@ -57,6 +57,7 @@ export function createWorkspaceState(state: AppState): AppState {
       verificationTransfers: [],
       productionVerificationSections: [],
       productionVerificationEntries: [],
+      reminders: [],
     },
   }
 }
@@ -151,6 +152,9 @@ export function createCompanyState(
         state.accounting.productionVerificationEntries.filter(
           (entry) => entry.companyId === companyId,
         ),
+      reminders: state.accounting.reminders.filter(
+        (reminder) => reminder.companyId === companyId,
+      ),
     },
   }
 }
@@ -240,6 +244,7 @@ export function mergeCompanyStates(
       productionVerificationEntries: companyItems(
         (state) => state.accounting.productionVerificationEntries,
       ),
+      reminders: companyItems((state) => state.accounting.reminders),
     },
   }
 }
