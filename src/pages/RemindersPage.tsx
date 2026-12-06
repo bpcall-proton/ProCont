@@ -255,7 +255,7 @@ export function RemindersPage() {
                           checked={Boolean(reminder.completedAt)}
                           onChange={(event) =>
                             patchReminder(reminder.id, {
-                              completedAt: event.target.checked ? today : '',
+                              completedAt: event.target.checked ? localToday() : '',
                             })
                           }
                           type="checkbox"
