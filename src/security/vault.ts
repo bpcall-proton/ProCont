@@ -28,6 +28,7 @@ export interface VaultSnapshot {
 const encoder = new TextEncoder()
 const decoder = new TextDecoder()
 const keys = new Map<string, CryptoKey>()
+const archiveKeys = new Map<string, CryptoKey>()
 let activeSalt: string | null = null
 let pending: {
   envelope: VaultEnvelope
@@ -204,7 +205,7 @@ export async function submitVaultPassword(
   } catch {
     return archive ? 'wrong' : recordFailure()
   }
-  if (archive) keys.set(target.salt, key)
+  if (archive) archiveKeys.set(target.salt, key)
   else await adopt(key, target.salt)
   const request = pending
   pending = null
@@ -215,6 +216,7 @@ export async function submitVaultPassword(
 
 export function lockVault() {
   keys.clear()
+  archiveKeys.clear()
   activeSalt = null
   emit()
 }
@@ -251,15 +253,19 @@ export async function sealText(plain: string, refs?: string[]) {
 }
 
 export async function sealValue<Value>(value: Value, refs?: string[]) {
-  if (!activeSalt) return value
+  if (!activeSalt && !readMeta()) return value
   return JSON.parse(await sealText(JSON.stringify(value), refs)) as VaultEnvelope
 }
 
+function knownKey(salt: string, archive: boolean) {
+  return keys.get(salt) ?? (archive ? archiveKeys.get(salt) : undefined)
+}
+
 export async function openEnvelope(envelope: VaultEnvelope, archive = false) {
-  while (!keys.has(envelope.salt)) {
+  while (!knownKey(envelope.salt, archive)) {
     await requestUnlock(envelope, archive)
   }
-  return decryptWith(keys.get(envelope.salt)!, envelope)
+  return decryptWith(knownKey(envelope.salt, archive)!, envelope)
 }
 
 export async function openValue(value: unknown): Promise<unknown> {
@@ -290,7 +296,7 @@ export async function openArchiveText(raw: string) {
 export async function openKnownText(raw: string) {
   const envelope = parseEnvelope(raw)
   if (!envelope) return raw
-  const key = keys.get(envelope.salt)
+  const key = knownKey(envelope.salt, true)
   return key ? decryptWith(key, envelope) : null
 }
 
