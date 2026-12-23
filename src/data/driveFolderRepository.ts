@@ -9,6 +9,7 @@ import {
   RepositoryUnavailableError,
   type AppRepository,
 } from './repository'
+import { openText, sealText } from '../security/vault'
 
 const HANDLE_DATABASE = 'fatture-incassi-pro-drive-folder'
 const HANDLE_STORE = 'handles'
@@ -142,6 +143,40 @@ export async function selectDriveDataFolder() {
   return handle.name
 }
 
+function randomFill(size: number) {
+  const bytes = new Uint8Array(Math.max(size, 1024))
+  for (let offset = 0; offset < bytes.length; offset += 65_536) {
+    crypto.getRandomValues(bytes.subarray(offset, offset + 65_536))
+  }
+  return bytes
+}
+
+export async function destroyBrowserDriveFiles() {
+  const directory = await browserDriveHandle().catch(() => null)
+  if (!directory) return
+  const iterable = directory as unknown as {
+    keys: () => AsyncIterable<string>
+  }
+  const names: string[] = []
+  for await (const name of iterable.keys()) {
+    if (name === DRIVE_WORKSPACE_FILENAME || /^company-.+\.json$/.test(name)) {
+      names.push(name)
+    }
+  }
+  for (const name of names) {
+    try {
+      const handle = await directory.getFileHandle(name)
+      const size = (await handle.getFile()).size
+      const writable = await handle.createWritable()
+      await writable.write(randomFill(size))
+      await writable.close()
+      await directory.removeEntry(name)
+    } catch {
+      continue
+    }
+  }
+}
+
 export async function openDriveDataFolder() {
   if (!window.desktopApp) return null
   return window.desktopApp.openDriveDataFolder()
@@ -171,7 +206,7 @@ export class DriveFolderRepository implements AppRepository {
   }
 
   private async saveRaw(storageId: string, state: AppState) {
-    const content = JSON.stringify(state)
+    const content = await sealText(JSON.stringify(state))
     if (window.desktopApp) {
       await window.desktopApp.saveDriveState(
         validStorageId(storageId),
@@ -185,8 +220,9 @@ export class DriveFolderRepository implements AppRepository {
   private async loadState(storageId: string, companyId = this.accountId) {
     const raw = await this.loadRaw(storageId)
     if (!raw) return null
+    const content = await openText(raw)
     try {
-      const parsed: unknown = JSON.parse(raw)
+      const parsed: unknown = JSON.parse(content)
       return normalizeStoredState(parsed, companyId)
     } catch {
       throw new Error(`${storageId}.json non è un archivio valido`)

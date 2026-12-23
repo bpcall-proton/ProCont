@@ -40,6 +40,7 @@ import {
   importLegacyIntoActiveCompany,
 } from '../data/migrations'
 import { createCompanyState } from '../data/companyState'
+import { openText, sealText } from '../security/vault'
 import {
   realTaking,
   setMoneyCurrency,
@@ -447,7 +448,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
       const destination = await window.desktopApp.saveDriveBackup(
         driveFolder,
         backupFilename(next),
-        exportUnifiedState(backupState),
+        await sealText(exportUnifiedState(backupState)),
       )
       setDriveSyncState('saved')
       setDriveSyncMessage(`JSON aggiornato: ${destination}`)
@@ -1170,7 +1171,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
           .replace('T', '-')
           .slice(0, 15)
         const filename = `stagione-${safeFilenamePart(archiveName)}-${safeFilenamePart(activeCompany.name)}-${timestamp}.json`
-        const content = JSON.stringify(
+        const content = await sealText(JSON.stringify(
           {
             app: 'fatture-incassi-pro',
             version: 11,
@@ -1185,7 +1186,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
           },
           null,
           2,
-        )
+        ))
         try {
           const destination = await window.desktopApp.saveDriveBackup(
             folder,
@@ -1233,7 +1234,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
         try {
           const cleared = clearActiveCompanyData(current, activeCompanyId)
           const restored = withTimestamp(
-            importLegacyIntoActiveCompany(cleared, json),
+            importLegacyIntoActiveCompany(cleared, await openText(json)),
           )
           setSyncState('saving')
           setSyncMessage('Ripristino stagione in corso')
@@ -1334,6 +1335,51 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
               error instanceof Error ? error.message : 'Importazione fallita',
           }
         }
+      },
+      protectAllData: async () => {
+        await saveQueue.current
+        const failures: string[] = []
+        const repositories: Array<
+          AppRepository & { saveAll?: (state: AppState) => Promise<void> }
+        > = [localRepository, cloudRepository]
+        for (const repository of repositories) {
+          try {
+            const data =
+              repository === activeRepository.current
+                ? stateRef.current
+                : repository.mode === 'cloud' &&
+                    (isPhoneDevice
+                      ? driveAccountEmail === null
+                      : driveFolderLocation === null)
+                  ? null
+                  : await repository.load()
+            if (data) {
+              if (repository.saveAll) await repository.saveAll(data)
+              else await repository.save(data)
+            }
+          } catch (error) {
+            failures.push(
+              error instanceof Error ? error.message : 'Archivio non cifrato',
+            )
+          }
+        }
+        if (window.desktopApp) {
+          try {
+            for (const file of await window.desktopApp.listPlainFiles()) {
+              await window.desktopApp.rewriteProtectedFile(
+                file.path,
+                await sealText(file.content),
+              )
+            }
+          } catch (error) {
+            failures.push(
+              error instanceof Error ? error.message : 'Backup non cifrati',
+            )
+          }
+        }
+        return failures.length
+          ? { ok: false, error: failures.join(' · ') }
+          : { ok: true }
       },
       exportUnifiedData: () => {
         const current = stateRef.current

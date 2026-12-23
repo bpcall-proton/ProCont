@@ -84,6 +84,7 @@ export interface AppStoreContextValue {
     updater: (documents: ReviewDocument[]) => ReviewDocument[],
   ) => void
   importLegacyData: (json: string) => { ok: boolean; error?: string }
+  protectAllData: () => Promise<{ ok: boolean; error?: string }>
   exportUnifiedData: () => string
   exportLegacyData: () => string
 }

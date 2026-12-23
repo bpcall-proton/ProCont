@@ -1,0 +1,267 @@
+const VAULT_TAG = 'PROCONT-VAULT'
+const META_KEY = 'fip:vault'
+const ATTEMPTS_KEY = 'fip:vault-attempts'
+const CHECK_TEXT = 'procont-vault-ok'
+const ITERATIONS = 600_000
+export const MAX_PASSWORD_ATTEMPTS = 2
+
+export interface VaultEnvelope {
+  vault: typeof VAULT_TAG
+  v: 1
+  kdf: 'PBKDF2-SHA256'
+  iterations: number
+  salt: string
+  iv: string
+  data: string
+  refs?: string[]
+}
+
+export type UnlockResult = 'ok' | 'wrong' | 'exhausted'
+
+export interface VaultSnapshot {
+  protected: boolean
+  unlocked: boolean
+  requesting: boolean
+}
+
+const encoder = new TextEncoder()
+const decoder = new TextDecoder()
+const keys = new Map<string, CryptoKey>()
+let activeSalt: string | null = null
+let pending: {
+  envelope: VaultEnvelope
+  promise: Promise<void>
+  resolve: () => void
+} | null = null
+const listeners = new Set<() => void>()
+let snapshot: VaultSnapshot = readSnapshot()
+
+function readSnapshot(): VaultSnapshot {
+  const meta = readMeta()
+  return {
+    protected: meta !== null,
+    unlocked: activeSalt !== null && keys.has(activeSalt),
+    requesting: pending !== null,
+  }
+}
+
+function emit() {
+  snapshot = readSnapshot()
+  listeners.forEach((listener) => listener())
+}
+
+export function subscribeVault(listener: () => void) {
+  listeners.add(listener)
+  return () => {
+    listeners.delete(listener)
+  }
+}
+
+export function getVaultSnapshot() {
+  return snapshot
+}
+
+function toBase64(bytes: Uint8Array) {
+  let binary = ''
+  for (let index = 0; index < bytes.length; index += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(index, index + 0x8000))
+  }
+  return btoa(binary)
+}
+
+function fromBase64(value: string) {
+  return Uint8Array.from(atob(value), (character) => character.charCodeAt(0))
+}
+
+export function isVaultEnvelope(value: unknown): value is VaultEnvelope {
+  if (!value || typeof value !== 'object') return false
+  const candidate = value as Partial<VaultEnvelope>
+  return (
+    candidate.vault === VAULT_TAG &&
+    typeof candidate.salt === 'string' &&
+    typeof candidate.iv === 'string' &&
+    typeof candidate.data === 'string' &&
+    typeof candidate.iterations === 'number'
+  )
+}
+
+function readMeta(): VaultEnvelope | null {
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(META_KEY) ?? 'null')
+    return isVaultEnvelope(parsed) ? parsed : null
+  } catch {
+    return null
+  }
+}
+
+async function deriveKey(password: string, salt: string, iterations: number) {
+  const base = await crypto.subtle.importKey(
+    'raw',
+    encoder.encode(password.normalize('NFC')),
+    'PBKDF2',
+    false,
+    ['deriveKey'],
+  )
+  return crypto.subtle.deriveKey(
+    {
+      name: 'PBKDF2',
+      hash: 'SHA-256',
+      salt: fromBase64(salt),
+      iterations,
+    },
+    base,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['encrypt', 'decrypt'],
+  )
+}
+
+async function encryptWith(
+  key: CryptoKey,
+  salt: string,
+  plain: string,
+  refs?: string[],
+): Promise<VaultEnvelope> {
+  const iv = crypto.getRandomValues(new Uint8Array(12))
+  const data = await crypto.subtle.encrypt(
+    { name: 'AES-GCM', iv },
+    key,
+    encoder.encode(plain),
+  )
+  return {
+    vault: VAULT_TAG,
+    v: 1,
+    kdf: 'PBKDF2-SHA256',
+    iterations: ITERATIONS,
+    salt,
+    iv: toBase64(iv),
+    data: toBase64(new Uint8Array(data)),
+    ...(refs ? { refs } : {}),
+  }
+}
+
+async function decryptWith(key: CryptoKey, envelope: VaultEnvelope) {
+  const plain = await crypto.subtle.decrypt(
+    { name: 'AES-GCM', iv: fromBase64(envelope.iv) },
+    key,
+    fromBase64(envelope.data),
+  )
+  return decoder.decode(plain)
+}
+
+function failedAttempts() {
+  const value = Number(localStorage.getItem(ATTEMPTS_KEY))
+  return Number.isFinite(value) && value > 0 ? value : 0
+}
+
+function recordFailure(): UnlockResult {
+  const attempts = failedAttempts() + 1
+  localStorage.setItem(ATTEMPTS_KEY, String(attempts))
+  return attempts >= MAX_PASSWORD_ATTEMPTS ? 'exhausted' : 'wrong'
+}
+
+async function adopt(key: CryptoKey, salt: string) {
+  keys.set(salt, key)
+  activeSalt = salt
+  localStorage.setItem(
+    META_KEY,
+    JSON.stringify(await encryptWith(key, salt, CHECK_TEXT)),
+  )
+  localStorage.removeItem(ATTEMPTS_KEY)
+}
+
+export function passwordProblem(password: string) {
+  if (password.length < 10) return 'Usa almeno 10 caratteri.'
+  if (!/\p{L}/u.test(password) || !/\d/.test(password)) {
+    return 'Usa lettere e numeri.'
+  }
+  return null
+}
+
+export async function setVaultPassword(password: string) {
+  const problem = passwordProblem(password)
+  if (problem) throw new Error(problem)
+  const salt = toBase64(crypto.getRandomValues(new Uint8Array(16)))
+  await adopt(await deriveKey(password, salt, ITERATIONS), salt)
+  emit()
+}
+
+export async function submitVaultPassword(
+  password: string,
+): Promise<UnlockResult> {
+  const target = pending?.envelope ?? readMeta()
+  if (!target) return 'ok'
+  try {
+    const key = await deriveKey(password, target.salt, target.iterations)
+    await decryptWith(key, target)
+    await adopt(key, target.salt)
+  } catch {
+    return recordFailure()
+  }
+  const request = pending
+  pending = null
+  request?.resolve()
+  emit()
+  return 'ok'
+}
+
+export function lockVault() {
+  keys.clear()
+  activeSalt = null
+  emit()
+}
+
+function requestUnlock(envelope: VaultEnvelope) {
+  if (pending) return pending.promise
+  let resolve = () => undefined as void
+  const promise = new Promise<void>((done) => {
+    resolve = done
+  })
+  pending = { envelope, promise, resolve }
+  emit()
+  return promise
+}
+
+export async function sealText(plain: string, refs?: string[]) {
+  if (!activeSalt) return plain
+  const key = keys.get(activeSalt)
+  if (!key) throw new Error('Archivio protetto bloccato')
+  return JSON.stringify(await encryptWith(key, activeSalt, plain, refs))
+}
+
+export async function sealValue<Value>(value: Value, refs?: string[]) {
+  if (!activeSalt) return value
+  return JSON.parse(await sealText(JSON.stringify(value), refs)) as VaultEnvelope
+}
+
+export async function openEnvelope(envelope: VaultEnvelope) {
+  while (!keys.has(envelope.salt)) {
+    await requestUnlock(envelope)
+  }
+  return decryptWith(keys.get(envelope.salt)!, envelope)
+}
+
+export async function openValue(value: unknown): Promise<unknown> {
+  if (!isVaultEnvelope(value)) return value
+  return JSON.parse(await openEnvelope(value))
+}
+
+export async function openText(raw: string) {
+  if (!raw.trimStart().startsWith('{')) return raw
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    if (isVaultEnvelope(parsed)) return openEnvelope(parsed)
+  } catch {
+    return raw
+  }
+  return raw
+}
+
+export function envelopeRefs(raw: unknown) {
+  try {
+    const value = typeof raw === 'string' ? JSON.parse(raw) : raw
+    return isVaultEnvelope(value) ? value.refs ?? [] : null
+  } catch {
+    return null
+  }
+}

@@ -28,6 +28,10 @@ contextBridge.exposeInMainWorld('desktopApp', {
     ipcRenderer.invoke('drive-backup:select-folder'),
   saveDriveBackup: (folderPath, filename, content) =>
     ipcRenderer.invoke('drive-backup:save', folderPath, filename, content),
+  listPlainFiles: () => ipcRenderer.invoke('security:plain-files'),
+  rewriteProtectedFile: (filePath, content) =>
+    ipcRenderer.invoke('security:rewrite', filePath, content),
+  secureWipe: () => ipcRenderer.invoke('security:wipe'),
   saveAttachment: (dataUrl, suggestedFilename) =>
     ipcRenderer.invoke('attachment:save', dataUrl, suggestedFilename),
 })

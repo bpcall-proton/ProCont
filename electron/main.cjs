@@ -1,4 +1,12 @@
-const { app, BrowserWindow, dialog, ipcMain, shell } = require('electron')
+const {
+  app,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  session,
+  shell,
+} = require('electron')
+const { randomBytes } = require('node:crypto')
 const { constants } = require('node:fs')
 const fs = require('node:fs/promises')
 const path = require('node:path')
@@ -73,6 +81,75 @@ async function driveStatePath(storageId) {
     throw new Error(`Cartella Google Drive non accessibile: ${folderPath}`)
   }
   return path.join(folderPath, driveStateFilename(storageId))
+}
+
+function writtenFilesPath() {
+  return path.join(app.getPath('userData'), 'written-files.json')
+}
+
+async function writtenFiles() {
+  try {
+    const value = JSON.parse(await fs.readFile(writtenFilesPath(), 'utf8'))
+    return Array.isArray(value)
+      ? value.filter((item) => typeof item === 'string' && path.isAbsolute(item))
+      : []
+  } catch {
+    return []
+  }
+}
+
+async function rememberWrittenFile(filePath) {
+  const files = await writtenFiles()
+  if (files.includes(filePath)) return
+  await fs.writeFile(writtenFilesPath(), JSON.stringify([...files, filePath]), 'utf8')
+}
+
+async function shredFile(filePath) {
+  try {
+    await fs.chmod(filePath, 0o666)
+  } catch {
+    // Il file può non esistere più.
+  }
+  try {
+    const { size } = await fs.stat(filePath)
+    await fs.writeFile(filePath, randomBytes(Math.max(size, 1024)))
+  } catch {
+    // Il file può non esistere più.
+  }
+  await fs.rm(filePath, { force: true })
+}
+
+async function filesIn(directory, matches) {
+  try {
+    return (await fs.readdir(directory))
+      .filter(matches)
+      .map((filename) => path.join(directory, filename))
+  } catch {
+    return []
+  }
+}
+
+async function shredDirectory(directory) {
+  for (const filePath of await filesIn(directory, () => true)) {
+    await shredFile(filePath).catch(() => undefined)
+  }
+  await fs.rm(directory, { recursive: true, force: true }).catch(() => undefined)
+}
+
+function isVaultContent(content) {
+  try {
+    return JSON.parse(content)?.vault === 'PROCONT-VAULT'
+  } catch {
+    return false
+  }
+}
+
+async function protectableFiles() {
+  const backups = [
+    ...(await filesIn(preferredBackupDirectoryPath(), (name) => name.endsWith('.json'))),
+    ...(await filesIn(fallbackBackupDirectoryPath(), (name) => name.endsWith('.json'))),
+  ]
+  return [...new Set([...backups, ...(await writtenFiles())])]
 }
 
 function preferredBackupDirectoryPath() {
@@ -296,9 +373,67 @@ ipcMain.handle(
     await fs.mkdir(folderPath, { recursive: true })
     await fs.writeFile(temporary, content, 'utf8')
     await fs.rename(temporary, destination)
+    await rememberWrittenFile(destination)
     return destination
   },
 )
+
+ipcMain.handle('security:plain-files', async () => {
+  const result = []
+  for (const filePath of await protectableFiles()) {
+    try {
+      const content = await fs.readFile(filePath, 'utf8')
+      if (!isVaultContent(content)) result.push({ path: filePath, content })
+    } catch {
+      continue
+    }
+  }
+  return result
+})
+
+ipcMain.handle('security:rewrite', async (_event, filePath, content) => {
+  if (
+    typeof content !== 'string' ||
+    !isVaultContent(content) ||
+    !(await protectableFiles()).includes(filePath)
+  ) {
+    throw new Error('File non valido')
+  }
+  const { mode } = await fs.stat(filePath)
+  await fs.chmod(filePath, 0o666)
+  await fs.writeFile(filePath, content, 'utf8')
+  await fs.chmod(filePath, mode & 0o777)
+})
+
+ipcMain.handle('security:wipe', async () => {
+  const driveFolder = await savedDriveFolder()
+  const userData = app.getPath('userData')
+  const targets = [
+    ...(driveFolder
+      ? await filesIn(
+          driveFolder,
+          (name) =>
+            name === 'workspace.json' ||
+            /^company-.+\.json(\..+\.tmp)?$/.test(name),
+        )
+      : []),
+    ...(await writtenFiles()),
+    ...(await filesIn(
+      userData,
+      (name) =>
+        /^state-.+\.json(\.tmp)?$/.test(name) ||
+        name === 'google-drive-folder.json',
+    )),
+    writtenFilesPath(),
+  ]
+  for (const filePath of targets) {
+    await shredFile(filePath).catch(() => undefined)
+  }
+  await shredDirectory(preferredBackupDirectoryPath())
+  await shredDirectory(fallbackBackupDirectoryPath())
+  await session.defaultSession.clearStorageData()
+  await session.defaultSession.clearCache()
+})
 
 ipcMain.handle(
   'attachment:save',
