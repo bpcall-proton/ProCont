@@ -25,7 +25,7 @@ interface Window {
     ) => Promise<string>
     listProtectableFiles: () => Promise<{ path: string; content: string }[]>
     rewriteProtectedFile: (filePath: string, content: string) => Promise<void>
-    secureWipe: () => Promise<void>
+    secureWipe: (scope: 'local' | 'cloud') => Promise<void>
     saveAttachment: (
       dataUrl: string,
       suggestedFilename: string,

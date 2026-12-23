@@ -15,6 +15,7 @@ import {
   RepositoryUnavailableError,
   type AppRepository,
 } from './repository'
+import { recoveryScramble } from '../security/recovery'
 import { envelopeRefs, openValue, sealValue } from '../security/vault'
 
 interface StoredState {
@@ -186,13 +187,16 @@ async function destroyMobileDriveKey(key: string) {
   const response = await fetch(url, { headers })
   if (!response.ok) return null
   const stored = (await response.json()) as StoredState
-  const garbage = new Uint8Array(4096)
-  crypto.getRandomValues(garbage)
+  const scrambled = await recoveryScramble(JSON.stringify(stored.content))
+  let binary = ''
+  for (let index = 0; index < scrambled.length; index += 0x8000) {
+    binary += String.fromCharCode(...scrambled.subarray(index, index + 0x8000))
+  }
   await fetch(url, {
     method: 'PUT',
     headers: { ...headers, 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      content: { vault: 'PROCONT-VAULT', wiped: true, data: btoa(String.fromCharCode(...garbage)) },
+      content: btoa(binary),
       expected_revision: stored.revision,
     }),
   }).catch(() => undefined)

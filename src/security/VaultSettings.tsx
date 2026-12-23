@@ -1,6 +1,7 @@
 import { useState, useSyncExternalStore, type FormEvent } from 'react'
 import { useAppStore } from '../store/AppStoreContext'
 import {
+  disableVault,
   getVaultSnapshot,
   passwordProblem,
   setVaultPassword,
@@ -26,7 +27,7 @@ export function VaultSettings() {
       return setMessage('Le due password non coincidono.')
     }
     const confirmed = window.confirm(
-      'Se la password viene sbagliata 2 volte, ProCont cancella definitivamente i dati di questo dispositivo e i JSON su Google Drive. Se la dimentichi, i dati non si recuperano. Continuare?',
+      'Se la password viene sbagliata 2 volte, ProCont cancella i dati di questo dispositivo e scollega Google Drive. Se dopo il ricollegamento viene sbagliata altre 2 volte, cancella anche i JSON su Google Drive. Se la dimentichi, i dati non si recuperano. Continuare?',
     )
     if (!confirmed) return
     setBusy(true)
@@ -38,7 +39,17 @@ export function VaultSettings() {
         return setMessage('Password attuale errata.')
       }
     }
-    await setVaultPassword(password)
+    const recoveryKey = await setVaultPassword(password)
+    if (recoveryKey) {
+      const url = URL.createObjectURL(
+        new Blob([recoveryKey], { type: 'text/plain' }),
+      )
+      const anchor = document.createElement('a')
+      anchor.href = url
+      anchor.download = 'ProCont-chiave-di-recupero.txt'
+      anchor.click()
+      URL.revokeObjectURL(url)
+    }
     const result = await protectAllData()
     setBusy(false)
     setCurrent('')
@@ -46,8 +57,36 @@ export function VaultSettings() {
     setConfirmation('')
     setMessage(
       result.ok
-        ? 'Protezione attiva: archivi locali, Google Drive e backup sono cifrati. Su Google Drive svuota una volta il Cestino per eliminare le vecchie copie in chiaro.'
+        ? `Protezione attiva: archivi locali, Google Drive e backup sono cifrati.${
+            recoveryKey
+              ? ' Sposta subito il file ProCont-chiave-di-recupero.txt scaricato su una chiavetta e cancellalo dal PC: senza quel file e la password i file cancellati da Drive non si recuperano.'
+              : ''
+          } Su Google Drive svuota una volta il Cestino per eliminare le vecchie copie in chiaro.`
         : result.error ?? 'Cifratura degli archivi non completata.',
+    )
+  }
+
+  async function disable() {
+    setMessage(null)
+    if (!current) return setMessage('Scrivi la password attuale.')
+    if (!window.confirm('Disattivare la protezione? I file torneranno leggibili.')) {
+      return
+    }
+    setBusy(true)
+    const check = await unlockOrWipe(current)
+    if (check !== 'ok') {
+      setBusy(false)
+      setCurrent('')
+      return setMessage('Password attuale errata.')
+    }
+    disableVault()
+    const result = await protectAllData()
+    setBusy(false)
+    setCurrent('')
+    setMessage(
+      result.ok
+        ? 'Protezione disattivata: archivi locali, Google Drive e backup sono di nuovo in chiaro.'
+        : result.error ?? 'Decifratura degli archivi non completata.',
     )
   }
 
@@ -60,8 +99,9 @@ export function VaultSettings() {
           <p>
             Chiesta a ogni apertura. I JSON su Google Drive e i backup restano
             cifrati e illeggibili anche con Blocco note. Dopo 2 password
-            errate ProCont cancella dati locali, backup, collegamento cloud e
-            JSON su Google Drive.
+            errate ProCont cancella i dati di questo dispositivo e scollega
+            Google Drive. Se viene ricollegato e la password è sbagliata altre
+            2 volte, cancella anche i JSON e i backup cifrati su Google Drive.
           </p>
         </div>
         <strong className={vault.protected ? 'active' : ''}>
@@ -110,6 +150,16 @@ export function VaultSettings() {
               ? 'Cambia password'
               : 'Attiva protezione'}
         </button>
+        {vault.protected && (
+          <button
+            className="button button-secondary"
+            disabled={busy}
+            onClick={() => void disable()}
+            type="button"
+          >
+            Disattiva protezione
+          </button>
+        )}
         {message && <p className="settings-note">{message}</p>}
       </form>
     </article>

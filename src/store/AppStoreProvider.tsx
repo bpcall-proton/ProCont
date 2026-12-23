@@ -1338,6 +1338,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
       },
       protectAllData: async () => {
         await saveQueue.current
+        const editorState = stateRef.current
         const failures: string[] = []
         const repositories: Array<
           AppRepository & { saveAll?: (state: AppState) => Promise<void> }
@@ -1354,7 +1355,12 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
             if (data) {
               if (repository.saveAll) await repository.saveAll(data)
               else await repository.save(data)
-              if (repository === activeRepository.current) applyState(data)
+              if (
+                repository === activeRepository.current &&
+                stateRef.current === editorState
+              ) {
+                applyState(data)
+              }
             }
           } catch (error) {
             failures.push(

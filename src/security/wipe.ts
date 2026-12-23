@@ -2,7 +2,8 @@ import { signOut } from 'firebase/auth'
 import { firebaseAuth } from '../auth/firebase'
 import { destroyBrowserDriveFiles } from '../data/driveFolderRepository'
 import { destroyMobileDriveData } from '../data/mobileDriveRepository'
-import { lockVault, submitVaultPassword } from './vault'
+import { disconnectMobileDriveSession } from '../data/mobileDriveSession'
+import { lockVault, submitVaultPassword, type WipeScope } from './vault'
 
 async function clearBrowserStorage() {
   const databases = (await indexedDB.databases?.().catch(() => [])) ?? []
@@ -31,13 +32,17 @@ async function clearBrowserStorage() {
   sessionStorage.clear()
 }
 
-export async function wipeEverything() {
+export async function wipe(scope: WipeScope) {
   lockVault()
-  await destroyMobileDriveData().catch(() => undefined)
+  if (scope === 'cloud') {
+    await destroyMobileDriveData().catch(() => undefined)
+  } else {
+    await disconnectMobileDriveSession().catch(() => undefined)
+  }
   if (firebaseAuth) await signOut(firebaseAuth).catch(() => undefined)
   if (window.desktopApp?.secureWipe) {
-    await window.desktopApp.secureWipe().catch(() => undefined)
-  } else {
+    await window.desktopApp.secureWipe(scope).catch(() => undefined)
+  } else if (scope === 'cloud') {
     await destroyBrowserDriveFiles().catch(() => undefined)
   }
   await clearBrowserStorage().catch(() => undefined)
@@ -46,6 +51,7 @@ export async function wipeEverything() {
 
 export async function unlockOrWipe(password: string) {
   const result = await submitVaultPassword(password)
-  if (result === 'exhausted') await wipeEverything()
+  if (result === 'exhausted-local') await wipe('local')
+  if (result === 'exhausted-cloud') await wipe('cloud')
   return result
 }

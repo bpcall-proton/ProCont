@@ -26,7 +26,7 @@ import {
   type AccountingCompanyInput,
 } from '../store/AppStoreContext'
 import { VaultSettings } from '../security/VaultSettings'
-import { openArchiveText } from '../security/vault'
+import { openArchiveText, sealText } from '../security/vault'
 
 const emptyCompany: AccountingCompanyInput = {
   name: '',
@@ -1607,10 +1607,12 @@ export function SettingsPage() {
             <button
               className="button button-secondary"
               onClick={() =>
-                download(
-                  exportLegacyData(),
-                  'application/json',
-                  `contabilita-pro-${companyFilename}-backup-v5.json`,
+                void sealText(exportLegacyData()).then((content) =>
+                  download(
+                    content,
+                    'application/json',
+                    `contabilita-pro-${companyFilename}-backup-v5.json`,
+                  ),
                 )
               }
               type="button"
@@ -1632,10 +1634,12 @@ export function SettingsPage() {
             <button
               className="button button-primary"
               onClick={() =>
-                download(
-                  exportUnifiedData(),
-                  'application/json',
-                  `fatture-incassi-pro-${companyFilename}-backup.json`,
+                void sealText(exportUnifiedData()).then((content) =>
+                  download(
+                    content,
+                    'application/json',
+                    `fatture-incassi-pro-${companyFilename}-backup.json`,
+                  ),
                 )
               }
               type="button"
