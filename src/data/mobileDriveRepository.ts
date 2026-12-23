@@ -70,8 +70,7 @@ export class MobileDriveRepository implements AppRepository {
     return normalizeStoredState(await openValue(stored.content), companyId)
   }
 
-  private async saveKey(key: string, state: AppState, refs?: string[]) {
-    const content = await sealValue(state, refs)
+  private async saveKey(key: string, content: unknown) {
     const response = await this.request(key, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
@@ -115,31 +114,41 @@ export class MobileDriveRepository implements AppRepository {
 
   async save(state: AppState) {
     const activeCompanyId = state.accounting.activeCompanyId
+    const company = activeCompanyId
+      ? await sealValue(createCompanyState(state, activeCompanyId))
+      : null
+    const workspace = await this.sealWorkspace(state)
     if (activeCompanyId) {
-      await this.saveKey(
-        `company-${activeCompanyId}`,
-        createCompanyState(state, activeCompanyId),
-      )
+      await this.saveKey(`company-${activeCompanyId}`, company)
     }
-    await this.saveWorkspace(state)
+    await this.saveKey('workspace', workspace)
   }
 
-  private saveWorkspace(state: AppState) {
-    return this.saveKey(
-      'workspace',
+  private sealWorkspace(state: AppState) {
+    return sealValue(
       createWorkspaceState(state),
       state.accounting.companies.map((company) => `company-${company.id}`),
     )
   }
 
   async saveAll(state: AppState) {
+    const companies = []
     for (const company of state.accounting.companies) {
-      const key = `company-${company.id}`
-      if (!this.revisions.has(key)) await this.loadKey(key, company.id)
-      await this.saveKey(key, createCompanyState(state, company.id))
+      companies.push({
+        key: `company-${company.id}`,
+        id: company.id,
+        content: await sealValue(createCompanyState(state, company.id)),
+      })
+    }
+    const workspace = await this.sealWorkspace(state)
+    for (const company of companies) {
+      if (!this.revisions.has(company.key)) {
+        await this.loadKey(company.key, company.id)
+      }
+      await this.saveKey(company.key, company.content)
     }
     if (!this.revisions.has('workspace')) await this.loadKey('workspace')
-    await this.saveWorkspace(state)
+    await this.saveKey('workspace', workspace)
   }
 
   subscribe(listener: (state: AppState) => void) {

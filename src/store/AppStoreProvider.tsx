@@ -40,7 +40,7 @@ import {
   importLegacyIntoActiveCompany,
 } from '../data/migrations'
 import { createCompanyState } from '../data/companyState'
-import { openText, sealText } from '../security/vault'
+import { openArchiveText, openKnownText, sealText } from '../security/vault'
 import {
   realTaking,
   setMoneyCurrency,
@@ -1234,7 +1234,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
         try {
           const cleared = clearActiveCompanyData(current, activeCompanyId)
           const restored = withTimestamp(
-            importLegacyIntoActiveCompany(cleared, await openText(json)),
+            importLegacyIntoActiveCompany(cleared, await openArchiveText(json)),
           )
           setSyncState('saving')
           setSyncMessage('Ripristino stagione in corso')
@@ -1345,17 +1345,16 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
         for (const repository of repositories) {
           try {
             const data =
-              repository === activeRepository.current
-                ? stateRef.current
-                : repository.mode === 'cloud' &&
-                    (isPhoneDevice
-                      ? driveAccountEmail === null
-                      : driveFolderLocation === null)
-                  ? null
-                  : await repository.load()
+              repository.mode === 'cloud' &&
+              (isPhoneDevice
+                ? driveAccountEmail === null
+                : driveFolderLocation === null)
+                ? null
+                : await repository.load()
             if (data) {
               if (repository.saveAll) await repository.saveAll(data)
               else await repository.save(data)
+              if (repository === activeRepository.current) applyState(data)
             }
           } catch (error) {
             failures.push(
@@ -1365,10 +1364,15 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
         }
         if (window.desktopApp) {
           try {
-            for (const file of await window.desktopApp.listPlainFiles()) {
+            for (const file of await window.desktopApp.listProtectableFiles()) {
+              const plain = await openKnownText(file.content).catch(() => null)
+              if (plain === null) {
+                failures.push(`Backup con un'altra password: ${file.path}`)
+                continue
+              }
               await window.desktopApp.rewriteProtectedFile(
                 file.path,
-                await sealText(file.content),
+                await sealText(plain),
               )
             }
           } catch (error) {
