@@ -16,7 +16,8 @@ export interface VaultEnvelope {
   refs?: string[]
 }
 
-export type UnlockResult = 'ok' | 'wrong' | 'exhausted'
+export type WipeScope = 'local' | 'cloud'
+export type UnlockResult = 'ok' | 'wrong' | `exhausted-${WipeScope}`
 
 export interface VaultSnapshot {
   protected: boolean
@@ -159,10 +160,10 @@ function failedAttempts() {
   return Number.isFinite(value) && value > 0 ? value : 0
 }
 
-function recordFailure(): UnlockResult {
+function recordFailure(scope: WipeScope): UnlockResult {
   const attempts = failedAttempts() + 1
   localStorage.setItem(ATTEMPTS_KEY, String(attempts))
-  return attempts >= MAX_PASSWORD_ATTEMPTS ? 'exhausted' : 'wrong'
+  return attempts >= MAX_PASSWORD_ATTEMPTS ? `exhausted-${scope}` : 'wrong'
 }
 
 async function adopt(key: CryptoKey, salt: string) {
@@ -203,7 +204,8 @@ export async function submitVaultPassword(
     key = await deriveKey(password, target.salt, target.iterations)
     await decryptWith(key, target)
   } catch {
-    return archive ? 'wrong' : recordFailure()
+    if (archive) return 'wrong'
+    return recordFailure(pending && !meta ? 'cloud' : 'local')
   }
   if (archive) archiveKeys.set(target.salt, key)
   else await adopt(key, target.salt)
@@ -212,6 +214,14 @@ export async function submitVaultPassword(
   request?.resolve()
   emit()
   return 'ok'
+}
+
+export function disableVault() {
+  if (!activeSalt) throw new Error('Archivio protetto bloccato')
+  activeSalt = null
+  localStorage.removeItem(META_KEY)
+  localStorage.removeItem(ATTEMPTS_KEY)
+  emit()
 }
 
 export function lockVault() {

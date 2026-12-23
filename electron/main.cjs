@@ -393,7 +393,6 @@ ipcMain.handle('security:protectable-files', async () => {
 ipcMain.handle('security:rewrite', async (_event, filePath, content) => {
   if (
     typeof content !== 'string' ||
-    !isVaultContent(content) ||
     !(await protectableFiles()).includes(filePath)
   ) {
     throw new Error('File non valido')
@@ -412,19 +411,50 @@ ipcMain.handle('security:rewrite', async (_event, filePath, content) => {
   }
 })
 
-ipcMain.handle('security:wipe', async () => {
+async function vaultFilesUnder(directory, depth) {
+  const result = []
+  let entries = []
+  try {
+    entries = await fs.readdir(directory, { withFileTypes: true })
+  } catch {
+    return result
+  }
+  for (const entry of entries) {
+    const entryPath = path.join(directory, entry.name)
+    if (entry.isDirectory() && depth > 0) {
+      result.push(...(await vaultFilesUnder(entryPath, depth - 1)))
+    } else if (entry.isFile() && entry.name.endsWith('.json')) {
+      try {
+        const { size } = await fs.stat(entryPath)
+        if (size > 200 * 1024 * 1024) continue
+        if (isVaultContent(await fs.readFile(entryPath, 'utf8'))) {
+          result.push(entryPath)
+        }
+      } catch {
+        continue
+      }
+    }
+  }
+  return result
+}
+
+ipcMain.handle('security:wipe', async (_event, scope) => {
+  const cloud = scope === 'cloud'
   const driveFolder = await savedDriveFolder()
   const userData = app.getPath('userData')
   const targets = [
-    ...(driveFolder
-      ? await filesIn(
-          driveFolder,
-          (name) =>
-            name === 'workspace.json' ||
-            /^company-.+\.json(\..+\.tmp)?$/.test(name),
-        )
+    ...(cloud && driveFolder
+      ? [
+          ...(await filesIn(
+            driveFolder,
+            (name) =>
+              name === 'workspace.json' ||
+              /^company-.+\.json(\..+\.tmp)?$/.test(name),
+          )),
+          ...(await vaultFilesUnder(path.dirname(driveFolder), 3)),
+        ]
       : []),
-    ...(await writtenFiles()),
+    ...(cloud ? await writtenFiles() : []),
     ...(await filesIn(
       userData,
       (name) =>

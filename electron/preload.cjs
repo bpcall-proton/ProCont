@@ -31,7 +31,7 @@ contextBridge.exposeInMainWorld('desktopApp', {
   listProtectableFiles: () => ipcRenderer.invoke('security:protectable-files'),
   rewriteProtectedFile: (filePath, content) =>
     ipcRenderer.invoke('security:rewrite', filePath, content),
-  secureWipe: () => ipcRenderer.invoke('security:wipe'),
+  secureWipe: (scope) => ipcRenderer.invoke('security:wipe', scope),
   saveAttachment: (dataUrl, suggestedFilename) =>
     ipcRenderer.invoke('attachment:save', dataUrl, suggestedFilename),
 })

@@ -1,6 +1,7 @@
 import { useState, useSyncExternalStore, type FormEvent } from 'react'
 import { useAppStore } from '../store/AppStoreContext'
 import {
+  disableVault,
   getVaultSnapshot,
   passwordProblem,
   setVaultPassword,
@@ -26,7 +27,7 @@ export function VaultSettings() {
       return setMessage('Le due password non coincidono.')
     }
     const confirmed = window.confirm(
-      'Se la password viene sbagliata 2 volte, ProCont cancella definitivamente i dati di questo dispositivo e i JSON su Google Drive. Se la dimentichi, i dati non si recuperano. Continuare?',
+      'Se la password viene sbagliata 2 volte, ProCont cancella i dati di questo dispositivo e scollega Google Drive. Se dopo il ricollegamento viene sbagliata altre 2 volte, cancella anche i JSON su Google Drive. Se la dimentichi, i dati non si recuperano. Continuare?',
     )
     if (!confirmed) return
     setBusy(true)
@@ -51,6 +52,30 @@ export function VaultSettings() {
     )
   }
 
+  async function disable() {
+    setMessage(null)
+    if (!current) return setMessage('Scrivi la password attuale.')
+    if (!window.confirm('Disattivare la protezione? I file torneranno leggibili.')) {
+      return
+    }
+    setBusy(true)
+    const check = await unlockOrWipe(current)
+    if (check !== 'ok') {
+      setBusy(false)
+      setCurrent('')
+      return setMessage('Password attuale errata.')
+    }
+    disableVault()
+    const result = await protectAllData()
+    setBusy(false)
+    setCurrent('')
+    setMessage(
+      result.ok
+        ? 'Protezione disattivata: archivi locali, Google Drive e backup sono di nuovo in chiaro.'
+        : result.error ?? 'Decifratura degli archivi non completata.',
+    )
+  }
+
   return (
     <article className="panel">
       <div className="panel-heading">
@@ -60,8 +85,9 @@ export function VaultSettings() {
           <p>
             Chiesta a ogni apertura. I JSON su Google Drive e i backup restano
             cifrati e illeggibili anche con Blocco note. Dopo 2 password
-            errate ProCont cancella dati locali, backup, collegamento cloud e
-            JSON su Google Drive.
+            errate ProCont cancella i dati di questo dispositivo e scollega
+            Google Drive. Se viene ricollegato e la password è sbagliata altre
+            2 volte, cancella anche i JSON e i backup cifrati su Google Drive.
           </p>
         </div>
         <strong className={vault.protected ? 'active' : ''}>
@@ -110,6 +136,16 @@ export function VaultSettings() {
               ? 'Cambia password'
               : 'Attiva protezione'}
         </button>
+        {vault.protected && (
+          <button
+            className="button button-secondary"
+            disabled={busy}
+            onClick={() => void disable()}
+            type="button"
+          >
+            Disattiva protezione
+          </button>
+        )}
         {message && <p className="settings-note">{message}</p>}
       </form>
     </article>
