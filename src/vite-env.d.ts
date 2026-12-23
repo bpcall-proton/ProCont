@@ -23,7 +23,7 @@ interface Window {
       filename: string,
       content: string,
     ) => Promise<string>
-    listPlainFiles: () => Promise<{ path: string; content: string }[]>
+    listProtectableFiles: () => Promise<{ path: string; content: string }[]>
     rewriteProtectedFile: (filePath: string, content: string) => Promise<void>
     secureWipe: () => Promise<void>
     saveAttachment: (

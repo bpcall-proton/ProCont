@@ -26,7 +26,7 @@ import {
   type AccountingCompanyInput,
 } from '../store/AppStoreContext'
 import { VaultSettings } from '../security/VaultSettings'
-import { openText } from '../security/vault'
+import { openArchiveText } from '../security/vault'
 
 const emptyCompany: AccountingCompanyInput = {
   name: '',
@@ -526,7 +526,7 @@ export function SettingsPage() {
   async function importJson(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0]
     if (!file) return
-    const result = importLegacyData(await openText(await file.text()))
+    const result = importLegacyData(await openArchiveText(await file.text()))
     setImportMessage(
       result.ok
         ? `Dati importati soltanto in ${accountingCompany?.name ?? "nell'azienda selezionata"}.`

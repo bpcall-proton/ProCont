@@ -1,9 +1,14 @@
 import { useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react'
 import { Logo } from '../components/Logo'
-import { getVaultSnapshot, subscribeVault } from './vault'
+import {
+  cancelVaultRequest,
+  getVaultSnapshot,
+  submitVaultPassword,
+  subscribeVault,
+} from './vault'
 import { unlockOrWipe } from './wipe'
 
-function UnlockForm() {
+function UnlockForm({ archive }: { archive: boolean }) {
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -12,7 +17,9 @@ function UnlockForm() {
     event.preventDefault()
     setBusy(true)
     setError(null)
-    const result = await unlockOrWipe(password)
+    const result = archive
+      ? await submitVaultPassword(password)
+      : await unlockOrWipe(password)
     setPassword('')
     setBusy(false)
     if (result === 'wrong') setError('Password errata')
@@ -35,6 +42,15 @@ function UnlockForm() {
       <button className="button button-primary" disabled={busy}>
         {busy ? 'Verifica...' : 'Entra'}
       </button>
+      {archive && (
+        <button
+          className="text-button"
+          onClick={cancelVaultRequest}
+          type="button"
+        >
+          Annulla
+        </button>
+      )}
     </form>
   )
 }
@@ -50,7 +66,7 @@ export function VaultGate({ children }: { children: ReactNode }) {
         <main className="login-page vault-lock">
           <section className="login-panel">
             <Logo />
-            <UnlockForm />
+            <UnlockForm archive={vault.archive} />
           </section>
         </main>
       )}

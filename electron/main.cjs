@@ -378,12 +378,11 @@ ipcMain.handle(
   },
 )
 
-ipcMain.handle('security:plain-files', async () => {
+ipcMain.handle('security:protectable-files', async () => {
   const result = []
   for (const filePath of await protectableFiles()) {
     try {
-      const content = await fs.readFile(filePath, 'utf8')
-      if (!isVaultContent(content)) result.push({ path: filePath, content })
+      result.push({ path: filePath, content: await fs.readFile(filePath, 'utf8') })
     } catch {
       continue
     }
