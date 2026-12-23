@@ -5,6 +5,7 @@ import {
   mergeCompanyStates,
 } from './companyState'
 import {
+  disconnectMobileDriveSession,
   loadMobileDriveSession,
   mobileDriveServiceConfigured,
   mobileDriveSyncUrl,
@@ -14,6 +15,7 @@ import {
   RepositoryUnavailableError,
   type AppRepository,
 } from './repository'
+import { envelopeRefs, openValue, sealValue } from '../security/vault'
 
 interface StoredState {
   content: unknown
@@ -65,15 +67,16 @@ export class MobileDriveRepository implements AppRepository {
     }
     const stored = (await response.json()) as StoredState
     this.revisions.set(key, stored.revision)
-    return normalizeStoredState(stored.content, companyId)
+    return normalizeStoredState(await openValue(stored.content), companyId)
   }
 
-  private async saveKey(key: string, state: AppState) {
+  private async saveKey(key: string, state: AppState, refs?: string[]) {
+    const content = await sealValue(state, refs)
     const response = await this.request(key, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        content: state,
+        content,
         expected_revision: this.revisions.get(key) ?? null,
       }),
     })
@@ -118,7 +121,25 @@ export class MobileDriveRepository implements AppRepository {
         createCompanyState(state, activeCompanyId),
       )
     }
-    await this.saveKey('workspace', createWorkspaceState(state))
+    await this.saveWorkspace(state)
+  }
+
+  private saveWorkspace(state: AppState) {
+    return this.saveKey(
+      'workspace',
+      createWorkspaceState(state),
+      state.accounting.companies.map((company) => `company-${company.id}`),
+    )
+  }
+
+  async saveAll(state: AppState) {
+    for (const company of state.accounting.companies) {
+      const key = `company-${company.id}`
+      if (!this.revisions.has(key)) await this.loadKey(key, company.id)
+      await this.saveKey(key, createCompanyState(state, company.id))
+    }
+    if (!this.revisions.has('workspace')) await this.loadKey('workspace')
+    await this.saveWorkspace(state)
   }
 
   subscribe(listener: (state: AppState) => void) {
@@ -146,4 +167,43 @@ export class MobileDriveRepository implements AppRepository {
       window.clearInterval(timer)
     }
   }
+}
+
+async function destroyMobileDriveKey(key: string) {
+  const session = loadMobileDriveSession()
+  if (!session) return null
+  const url = `${mobileDriveSyncUrl}/v1/storage/${encodeURIComponent(key)}`
+  const headers = { Authorization: `Bearer ${session.deviceToken}` }
+  const response = await fetch(url, { headers })
+  if (!response.ok) return null
+  const stored = (await response.json()) as StoredState
+  const garbage = new Uint8Array(4096)
+  crypto.getRandomValues(garbage)
+  await fetch(url, {
+    method: 'PUT',
+    headers: { ...headers, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      content: { vault: 'PROCONT-VAULT', wiped: true, data: btoa(String.fromCharCode(...garbage)) },
+      expected_revision: stored.revision,
+    }),
+  }).catch(() => undefined)
+  await fetch(url, { method: 'DELETE', headers }).catch(() => undefined)
+  return stored.content
+}
+
+export async function destroyMobileDriveData(knownKeys: string[] = []) {
+  if (!mobileDriveServiceConfigured || !loadMobileDriveSession()) return
+  const workspace = await destroyMobileDriveKey('workspace').catch(() => null)
+  const plain = workspace as Partial<AppState> | null
+  const keys = new Set([
+    ...knownKeys,
+    ...(envelopeRefs(workspace) ?? []),
+    ...(plain?.accounting?.companies ?? []).map(
+      (company) => `company-${company.id}`,
+    ),
+  ])
+  await Promise.all(
+    [...keys].map((key) => destroyMobileDriveKey(key).catch(() => null)),
+  )
+  await disconnectMobileDriveSession().catch(() => undefined)
 }

@@ -5715,3 +5715,21 @@ form {
     grid-template-columns: 1fr;
   }
 }
+
+.vault-lock {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  background: var(--background);
+}
+
+.vault-settings-form {
+  display: grid;
+  gap: 10px;
+  max-width: 420px;
+}
+
+.vault-settings-form label {
+  display: grid;
+  gap: 4px;
+}

@@ -6,6 +6,7 @@ import {
 } from './companyState'
 import { normalizeStoredState } from './migrations'
 import type { AppRepository } from './repository'
+import { openText, openValue, sealText, sealValue } from '../security/vault'
 
 const DATABASE_NAME = 'fatture-incassi-pro'
 const STORE_NAME = 'application-state'
@@ -33,24 +34,25 @@ function openDatabase() {
 
 async function loadFromIndexedDb(storageId: string, companyId: string) {
   const database = await openDatabase()
-  return new Promise<AppState | null>((resolve, reject) => {
+  const stored = await new Promise<unknown>((resolve, reject) => {
     const transaction = database.transaction(STORE_NAME, 'readonly')
     const request = transaction.objectStore(STORE_NAME).get(storageId)
-    request.onsuccess = () =>
-      resolve(normalizeStoredState(request.result, companyId))
+    request.onsuccess = () => resolve(request.result)
     request.onerror = () => {
       database.close()
       reject(request.error)
     }
     transaction.oncomplete = () => database.close()
   })
+  return normalizeStoredState(await openValue(stored), companyId)
 }
 
 async function saveToIndexedDb(storageId: string, state: AppState) {
+  const sealed = await sealValue(state)
   const database = await openDatabase()
   return new Promise<void>((resolve, reject) => {
     const transaction = database.transaction(STORE_NAME, 'readwrite')
-    transaction.objectStore(STORE_NAME).put(state, storageId)
+    transaction.objectStore(STORE_NAME).put(sealed, storageId)
     transaction.oncomplete = () => {
       database.close()
       resolve()
@@ -87,8 +89,9 @@ export class LocalRepository implements AppRepository {
     if (window.desktopApp) {
       const raw = await window.desktopApp.loadLocalState(storageId)
       if (!raw) return null
+      const content = await openText(raw)
       try {
-        const parsed: unknown = JSON.parse(raw)
+        const parsed: unknown = JSON.parse(content)
         return normalizeStoredState(parsed, this.companyId)
       } catch {
         return null
@@ -101,7 +104,7 @@ export class LocalRepository implements AppRepository {
     if (window.desktopApp) {
       await window.desktopApp.saveLocalState(
         storageId,
-        JSON.stringify(state),
+        await sealText(JSON.stringify(state)),
       )
       return
     }

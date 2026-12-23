@@ -39,6 +39,8 @@ import { activeReminderCount, localToday } from './domain/reminders'
 import { AppStoreProvider } from './store/AppStoreProvider'
 import { useAppStore } from './store/AppStoreContext'
 import { useEditNavigation } from './hooks/useEditNavigation'
+import { VaultGate } from './security/VaultGate'
+import { lockVault } from './security/vault'
 
 type Page =
   | 'dashboard'
@@ -337,7 +339,14 @@ function Workspace() {
               Privacy Policy
             </a>
           </div>
-          <button className="logout-button" onClick={signOut} type="button">
+          <button
+            className="logout-button"
+            onClick={() => {
+              lockVault()
+              void signOut()
+            }}
+            type="button"
+          >
             <LogoutIcon />
             {language === 'it'
               ? 'Esci'
@@ -421,8 +430,10 @@ function SessionGate() {
 
 export default function App() {
   return (
-    <AuthProvider>
-      <SessionGate />
-    </AuthProvider>
+    <VaultGate>
+      <AuthProvider>
+        <SessionGate />
+      </AuthProvider>
+    </VaultGate>
   )
 }
