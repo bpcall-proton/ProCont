@@ -1354,6 +1354,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
             if (data) {
               if (repository.saveAll) await repository.saveAll(data)
               else await repository.save(data)
+              if (repository === activeRepository.current) applyState(data)
             }
           } catch (error) {
             failures.push(
