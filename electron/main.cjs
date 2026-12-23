@@ -399,9 +399,17 @@ ipcMain.handle('security:rewrite', async (_event, filePath, content) => {
     throw new Error('File non valido')
   }
   const { mode } = await fs.stat(filePath)
-  await fs.chmod(filePath, 0o666)
-  await fs.writeFile(filePath, content, 'utf8')
-  await fs.chmod(filePath, mode & 0o777)
+  const temporary = `${filePath}.${process.pid}.${Date.now()}.tmp`
+  await fs.writeFile(temporary, content, { encoding: 'utf8', mode: 0o600 })
+  try {
+    await fs.chmod(filePath, 0o666)
+    await fs.rename(temporary, filePath)
+  } catch (error) {
+    await fs.rm(temporary, { force: true })
+    throw error
+  } finally {
+    await fs.chmod(filePath, mode & 0o777).catch(() => undefined)
+  }
 })
 
 ipcMain.handle('security:wipe', async () => {
