@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ProCont - Recupero file</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #060810; color: #e6ebf5; }
+  main { max-width: 640px; margin: 40px auto; padding: 28px; background: #0d1220; border: 1px solid #2a3550; border-radius: 18px; }
+  h1 { margin-top: 0; font-size: 1.4rem; }
+  label { display: grid; gap: 6px; margin: 16px 0; font-weight: 600; }
+  input { padding: 10px; border-radius: 10px; border: 1px solid #2a3550; background: #060810; color: inherit; }
+  button { margin-top: 8px; padding: 12px 18px; border: 0; border-radius: 12px; background: #00b8d4; color: #031018; font-weight: 700; cursor: pointer; }
+  p.note { color: #9aa7c0; font-size: 0.9rem; }
+  ul { padding-left: 18px; }
+  .ok { color: #4ade80; } .err { color: #fb7185; }
+</style>
+</head>
+<body>
+<main>
+  <h1>ProCont – Recupero file</h1>
+  <p class="note">Funziona senza internet: i file restano su questo computer. Carica i file presi dal Cestino di Google Drive o i backup cifrati di ProCont.</p>
+  <label>File da recuperare <input id="files" type="file" multiple></label>
+  <label>Chiave di recupero (ProCont-chiave-di-recupero.txt) <input id="key" type="file" accept=".txt"></label>
+  <label>Password di ProCont <input id="password" type="password" autocomplete="off"></label>
+  <button id="run" type="button">Recupera e scarica</button>
+  <ul id="log"></ul>
+</main>
+<script id="core">
+const RSA = { name: 'RSA-OAEP', hash: 'SHA-256' }
+const RECOVERY_WRAPPED_BYTES = 384
+
+function fromBase64(value) {
+  return Uint8Array.from(atob(value), (character) => character.charCodeAt(0))
+}
+
+function parseEnvelope(text) {
+  try {
+    const value = JSON.parse(text)
+    if (value && value.vault === 'PROCONT-VAULT' && value.salt && value.iv && value.data) return { envelope: value }
+    if (typeof value === 'string' && /^[A-Za-z0-9+/=]+$/.test(value)) return { bytes: fromBase64(value) }
+    return { plain: text }
+  } catch {
+    return null
+  }
+}
+
+async function importRecoveryKey(text) {
+  const match = text.match(/-----BEGIN PRIVATE KEY-----([\s\S]+?)-----END PRIVATE KEY-----/)
+  if (!match) throw new Error('Chiave di recupero non valida')
+  return crypto.subtle.importKey('pkcs8', fromBase64(match[1].replace(/\s+/g, '')), RSA, false, ['decrypt'])
+}
+
+async function unscramble(bytes, privateKey) {
+  if (!privateKey) throw new Error('Serve la chiave di recupero')
+  const wrapped = bytes.subarray(0, RECOVERY_WRAPPED_BYTES)
+  const iv = bytes.subarray(RECOVERY_WRAPPED_BYTES, RECOVERY_WRAPPED_BYTES + 12)
+  const body = bytes.subarray(RECOVERY_WRAPPED_BYTES + 12)
+  let raw
+  try {
+    raw = await crypto.subtle.decrypt(RSA, privateKey, wrapped)
+  } catch {
+    throw new Error('Questa chiave di recupero non apre il file (oppure il file è stato riempito con dati davvero casuali)')
+  }
+  const fileKey = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['decrypt'])
+  return new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, fileKey, body))
+}
+
+async function openEnvelope(envelope, password) {
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(password.normalize('NFC')), 'PBKDF2', false, ['deriveKey'])
+  const key = await crypto.subtle.deriveKey(
+    { name: 'PBKDF2', hash: 'SHA-256', salt: fromBase64(envelope.salt), iterations: envelope.iterations },
+    base, { name: 'AES-GCM', length: 256 }, false, ['decrypt'])
+  try {
+    return new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: fromBase64(envelope.iv) }, key, fromBase64(envelope.data)))
+  } catch {
+    throw new Error('Password errata per questo file')
+  }
+}
+
+async function recoverFile(bytes, privateKey, password) {
+  let text = null
+  let parsed = null
+  try {
+    text = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+    parsed = parseEnvelope(text)
+  } catch {
+    parsed = null
+  }
+  if (!parsed) parsed = { bytes }
+  for (let depth = 0; depth < 3; depth += 1) {
+    if (parsed.plain !== undefined) {
+      try { return JSON.stringify(JSON.parse(parsed.plain), null, 2) } catch { return parsed.plain }
+    }
+    if (parsed.envelope) {
+      parsed = { plain: await openEnvelope(parsed.envelope, password) }
+      continue
+    }
+    const opened = await unscramble(parsed.bytes, privateKey)
+    parsed = parseEnvelope(opened) ?? { plain: opened }
+  }
+  throw new Error('Formato del file non riconosciuto')
+}
+</script>
+<script>
+document.getElementById('run').addEventListener('click', async () => {
+  const log = document.getElementById('log')
+  log.innerHTML = ''
+  const files = [...document.getElementById('files').files]
+  const keyFile = document.getElementById('key').files[0]
+  const password = document.getElementById('password').value
+  const write = (text, ok) => {
+    const item = document.createElement('li')
+    item.className = ok ? 'ok' : 'err'
+    item.textContent = text
+    log.append(item)
+  }
+  if (!files.length) return write('Scegli almeno un file', false)
+  let privateKey = null
+  try {
+    if (keyFile) privateKey = await importRecoveryKey(await keyFile.text())
+  } catch (error) {
+    return write(error.message, false)
+  }
+  for (const file of files) {
+    try {
+      const content = await recoverFile(new Uint8Array(await file.arrayBuffer()), privateKey, password)
+      const url = URL.createObjectURL(new Blob([content], { type: 'application/json' }))
+      const anchor = document.createElement('a')
+      anchor.href = url
+      anchor.download = file.name.replace(/\.json$/i, '') + '-leggibile.json'
+      anchor.click()
+      URL.revokeObjectURL(url)
+      write(file.name + ': recuperato', true)
+    } catch (error) {
+      write(file.name + ': ' + error.message, false)
+    }
+  }
+})
+</script>
+</body>
+</html>

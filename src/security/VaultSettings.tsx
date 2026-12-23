@@ -39,7 +39,17 @@ export function VaultSettings() {
         return setMessage('Password attuale errata.')
       }
     }
-    await setVaultPassword(password)
+    const recoveryKey = await setVaultPassword(password)
+    if (recoveryKey) {
+      const url = URL.createObjectURL(
+        new Blob([recoveryKey], { type: 'text/plain' }),
+      )
+      const anchor = document.createElement('a')
+      anchor.href = url
+      anchor.download = 'ProCont-chiave-di-recupero.txt'
+      anchor.click()
+      URL.revokeObjectURL(url)
+    }
     const result = await protectAllData()
     setBusy(false)
     setCurrent('')
@@ -47,7 +57,11 @@ export function VaultSettings() {
     setConfirmation('')
     setMessage(
       result.ok
-        ? 'Protezione attiva: archivi locali, Google Drive e backup sono cifrati. Su Google Drive svuota una volta il Cestino per eliminare le vecchie copie in chiaro.'
+        ? `Protezione attiva: archivi locali, Google Drive e backup sono cifrati.${
+            recoveryKey
+              ? ' Sposta subito il file ProCont-chiave-di-recupero.txt scaricato su una chiavetta e cancellalo dal PC: senza quel file e la password i file cancellati da Drive non si recuperano.'
+              : ''
+          } Su Google Drive svuota una volta il Cestino per eliminare le vecchie copie in chiaro.`
         : result.error ?? 'Cifratura degli archivi non completata.',
     )
   }

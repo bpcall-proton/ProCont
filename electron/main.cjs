@@ -6,7 +6,7 @@ const {
   session,
   shell,
 } = require('electron')
-const { randomBytes } = require('node:crypto')
+const { randomBytes, webcrypto } = require('node:crypto')
 const { constants } = require('node:fs')
 const fs = require('node:fs/promises')
 const path = require('node:path')
@@ -116,6 +116,43 @@ async function shredFile(filePath) {
   } catch {
     // Il file può non esistere più.
   }
+  await fs.rm(filePath, { force: true })
+}
+
+async function recoveryShred(filePath) {
+  let recoveryKey = null
+  let content = ''
+  try {
+    content = await fs.readFile(filePath, 'utf8')
+    const parsed = JSON.parse(content)
+    if (parsed?.vault === 'PROCONT-VAULT' && parsed.rk) recoveryKey = parsed.rk
+  } catch {
+    recoveryKey = null
+  }
+  if (!recoveryKey) return shredFile(filePath)
+  const subtle = webcrypto.subtle
+  const rsa = { name: 'RSA-OAEP', hash: 'SHA-256' }
+  const publicKey = await subtle.importKey('jwk', recoveryKey, rsa, false, [
+    'encrypt',
+  ])
+  const fileKey = await subtle.generateKey(
+    { name: 'AES-GCM', length: 256 },
+    true,
+    ['encrypt'],
+  )
+  const iv = randomBytes(12)
+  const body = Buffer.from(
+    await subtle.encrypt({ name: 'AES-GCM', iv }, fileKey, Buffer.from(content)),
+  )
+  const wrapped = Buffer.from(
+    await subtle.encrypt(rsa, publicKey, await subtle.exportKey('raw', fileKey)),
+  )
+  try {
+    await fs.chmod(filePath, 0o666)
+  } catch {
+    // Il file può essere già scrivibile.
+  }
+  await fs.writeFile(filePath, Buffer.concat([wrapped, iv, body]))
   await fs.rm(filePath, { force: true })
 }
 
@@ -442,7 +479,7 @@ ipcMain.handle('security:wipe', async (_event, scope) => {
   const cloud = scope === 'cloud'
   const driveFolder = await savedDriveFolder()
   const userData = app.getPath('userData')
-  const targets = [
+  const cloudTargets = [
     ...(cloud && driveFolder
       ? [
           ...(await filesIn(
@@ -455,6 +492,11 @@ ipcMain.handle('security:wipe', async (_event, scope) => {
         ]
       : []),
     ...(cloud ? await writtenFiles() : []),
+  ]
+  for (const filePath of new Set(cloudTargets)) {
+    await recoveryShred(filePath).catch(() => shredFile(filePath).catch(() => undefined))
+  }
+  const targets = [
     ...(await filesIn(
       userData,
       (name) =>

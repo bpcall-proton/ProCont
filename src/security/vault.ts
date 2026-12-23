@@ -1,3 +1,5 @@
+import { createRecoveryKeys } from './recovery'
+
 const VAULT_TAG = 'PROCONT-VAULT'
 const META_KEY = 'fip:vault'
 const ATTEMPTS_KEY = 'fip:vault-attempts'
@@ -14,6 +16,7 @@ export interface VaultEnvelope {
   iv: string
   data: string
   refs?: string[]
+  rk?: JsonWebKey
 }
 
 export type WipeScope = 'local' | 'cloud'
@@ -31,6 +34,7 @@ const decoder = new TextDecoder()
 const keys = new Map<string, CryptoKey>()
 const archiveKeys = new Map<string, CryptoKey>()
 let activeSalt: string | null = null
+let activeRecovery: JsonWebKey | null = null
 let pending: {
   envelope: VaultEnvelope
   archive: boolean
@@ -143,6 +147,7 @@ async function encryptWith(
     iv: toBase64(iv),
     data: toBase64(new Uint8Array(data)),
     ...(refs ? { refs } : {}),
+    ...(activeRecovery ? { rk: activeRecovery } : {}),
   }
 }
 
@@ -166,9 +171,10 @@ function recordFailure(scope: WipeScope): UnlockResult {
   return attempts >= MAX_PASSWORD_ATTEMPTS ? `exhausted-${scope}` : 'wrong'
 }
 
-async function adopt(key: CryptoKey, salt: string) {
+async function adopt(key: CryptoKey, salt: string, recovery?: JsonWebKey) {
   keys.set(salt, key)
   activeSalt = salt
+  if (recovery) activeRecovery = recovery
   localStorage.setItem(
     META_KEY,
     JSON.stringify(await encryptWith(key, salt, CHECK_TEXT)),
@@ -187,9 +193,16 @@ export function passwordProblem(password: string) {
 export async function setVaultPassword(password: string) {
   const problem = passwordProblem(password)
   if (problem) throw new Error(problem)
+  let privateText: string | null = null
+  if (!activeRecovery) {
+    const recovery = await createRecoveryKeys()
+    activeRecovery = recovery.publicKey
+    privateText = recovery.privateText
+  }
   const salt = toBase64(crypto.getRandomValues(new Uint8Array(16)))
   await adopt(await deriveKey(password, salt, ITERATIONS), salt)
   emit()
+  return privateText
 }
 
 export async function submitVaultPassword(
@@ -208,7 +221,7 @@ export async function submitVaultPassword(
     return recordFailure(pending && !meta ? 'cloud' : 'local')
   }
   if (archive) archiveKeys.set(target.salt, key)
-  else await adopt(key, target.salt)
+  else await adopt(key, target.salt, target.rk)
   const request = pending
   pending = null
   request?.resolve()
@@ -219,6 +232,7 @@ export async function submitVaultPassword(
 export function disableVault() {
   if (!activeSalt) throw new Error('Archivio protetto bloccato')
   activeSalt = null
+  activeRecovery = null
   localStorage.removeItem(META_KEY)
   localStorage.removeItem(ATTEMPTS_KEY)
   emit()
@@ -227,6 +241,7 @@ export function disableVault() {
 export function lockVault() {
   keys.clear()
   archiveKeys.clear()
+  activeRecovery = null
   activeSalt = null
   emit()
 }

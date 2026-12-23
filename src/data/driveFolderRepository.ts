@@ -9,6 +9,7 @@ import {
   RepositoryUnavailableError,
   type AppRepository,
 } from './repository'
+import { recoveryScramble } from '../security/recovery'
 import { openText, sealText } from '../security/vault'
 
 const HANDLE_DATABASE = 'fatture-incassi-pro-drive-folder'
@@ -143,14 +144,6 @@ export async function selectDriveDataFolder() {
   return handle.name
 }
 
-function randomFill(size: number) {
-  const bytes = new Uint8Array(Math.max(size, 1024))
-  for (let offset = 0; offset < bytes.length; offset += 65_536) {
-    crypto.getRandomValues(bytes.subarray(offset, offset + 65_536))
-  }
-  return bytes
-}
-
 export async function destroyBrowserDriveFiles() {
   const directory = await browserDriveHandle().catch(() => null)
   if (!directory) return
@@ -166,9 +159,9 @@ export async function destroyBrowserDriveFiles() {
   for (const name of names) {
     try {
       const handle = await directory.getFileHandle(name)
-      const size = (await handle.getFile()).size
+      const scrambled = await recoveryScramble(await (await handle.getFile()).text())
       const writable = await handle.createWritable()
-      await writable.write(randomFill(size))
+      await writable.write(scrambled)
       await writable.close()
       await directory.removeEntry(name)
     } catch {
