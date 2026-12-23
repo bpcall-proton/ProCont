@@ -205,8 +205,11 @@ export class DriveFolderRepository implements AppRepository {
     return readBrowserState(storageId)
   }
 
-  private async saveRaw(storageId: string, state: AppState) {
-    const content = await sealText(JSON.stringify(state))
+  private seal(state: AppState) {
+    return sealText(JSON.stringify(state))
+  }
+
+  private async saveRaw(storageId: string, content: string) {
     if (window.desktopApp) {
       await window.desktopApp.saveDriveState(
         validStorageId(storageId),
@@ -294,13 +297,14 @@ export class DriveFolderRepository implements AppRepository {
     await this.runExclusive(async () => {
       await this.ensureCurrentVersion()
       const activeCompanyId = state.accounting.activeCompanyId
-      if (activeCompanyId) {
-        await this.saveRaw(
-          companyStorageId(activeCompanyId),
-          createCompanyState(state, activeCompanyId),
-        )
+      const company = activeCompanyId
+        ? await this.seal(createCompanyState(state, activeCompanyId))
+        : null
+      const workspace = await this.seal(createWorkspaceState(state))
+      if (activeCompanyId && company) {
+        await this.saveRaw(companyStorageId(activeCompanyId), company)
       }
-      await this.saveRaw(workspaceStorageId(), createWorkspaceState(state))
+      await this.saveRaw(workspaceStorageId(), workspace)
       this.latestKnownRevision = (await this.loadSnapshot()).revision
     })
   }
@@ -308,15 +312,19 @@ export class DriveFolderRepository implements AppRepository {
   async saveAll(state: AppState) {
     await this.runExclusive(async () => {
       await this.ensureCurrentVersion()
+      const companies = await Promise.all(
+        state.accounting.companies.map(async (company) => ({
+          id: company.id,
+          content: await this.seal(createCompanyState(state, company.id)),
+        })),
+      )
+      const workspace = await this.seal(createWorkspaceState(state))
       await Promise.all(
-        state.accounting.companies.map((company) =>
-          this.saveRaw(
-            companyStorageId(company.id),
-            createCompanyState(state, company.id),
-          ),
+        companies.map((company) =>
+          this.saveRaw(companyStorageId(company.id), company.content),
         ),
       )
-      await this.saveRaw(workspaceStorageId(), createWorkspaceState(state))
+      await this.saveRaw(workspaceStorageId(), workspace)
       this.latestKnownRevision = (await this.loadSnapshot()).revision
     })
   }
