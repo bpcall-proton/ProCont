@@ -25,7 +25,7 @@ export function nextTypeaheadIndex(
   const names = labels.map(normalize)
   const repeated = [...query].every((character) => character === query[0])
   const prefix = repeated ? query[0] : query
-  const start = repeated ? current + 1 : current
+  const start = repeated ? current + 1 : 0
   for (let offset = 0; offset < names.length; offset += 1) {
     const index = (Math.max(start, 0) + offset) % names.length
     if (names[index].startsWith(prefix)) return index
