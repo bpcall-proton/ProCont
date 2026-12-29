@@ -40,7 +40,6 @@ function handleKeydown(event: KeyboardEvent) {
     select.multiple ||
     select.disabled ||
     event.key.length !== 1 ||
-    event.key === ' ' ||
     event.ctrlKey ||
     event.metaKey ||
     event.altKey ||
@@ -49,10 +48,11 @@ function handleKeydown(event: KeyboardEvent) {
     return
   }
   const previous = states.get(select)
-  const buffer =
-    previous && event.timeStamp - previous.time < TYPEAHEAD_RESET_MS
-      ? previous.buffer + event.key
-      : event.key
+  const active =
+    previous !== undefined &&
+    event.timeStamp - previous.time < TYPEAHEAD_RESET_MS
+  if (event.key === ' ' && !active) return
+  const buffer = active ? previous.buffer + event.key : event.key
   states.set(select, { buffer, time: event.timeStamp })
   const options = Array.from(select.options)
   const index = nextTypeaheadIndex(
